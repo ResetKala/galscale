@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { GitCompareArrows } from 'lucide-react';
 import { ACTIVE_TEMPLATE, calculateScore } from '../engine/scoring';
+import {
+  getCategoryLabel,
+  getCategoryShort,
+  getWorkTitle,
+  useI18n,
+} from '../i18n';
 import type { RatedWorkRecord } from '../types/rating';
 import { RadarChart } from './RadarChart';
 
@@ -10,15 +16,33 @@ interface CompareViewProps {
 }
 
 export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId }) => {
-  const [leftId, setLeftId] = useState<string>(initialLeftId ?? records[0]?.work.id ?? '');
+  const { locale, t } = useI18n();
+
+  const ratedRecords = useMemo(
+    () =>
+      records.filter(
+        (r) =>
+          calculateScore({
+            flags: r.work.flags,
+            scores: r.rating.scores,
+            caps: r.rating.caps,
+          }).finalScore !== null
+      ),
+    [records]
+  );
+
+  const [leftId, setLeftId] = useState<string>(
+    initialLeftId ?? ratedRecords[0]?.work.id ?? ''
+  );
   const [rightId, setRightId] = useState<string>(
-    records.find((r) => r.work.id !== (initialLeftId ?? records[0]?.work.id))?.work.id ??
-      records[0]?.work.id ??
+    ratedRecords.find((r) => r.work.id !== (initialLeftId ?? ratedRecords[0]?.work.id))?.work.id ??
+      ratedRecords[0]?.work.id ??
       ''
   );
 
-  const leftRecord = records.find((r) => r.work.id === leftId);
-  const rightRecord = records.find((r) => r.work.id === rightId);
+  const leftRecord = ratedRecords.find((r) => r.work.id === leftId) ?? ratedRecords[0];
+  const rightRecord =
+    ratedRecords.find((r) => r.work.id === rightId) ?? ratedRecords[1] ?? ratedRecords[0];
 
   const leftCalc = useMemo(
     () =>
@@ -44,13 +68,13 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
     [rightRecord]
   );
 
-  if (records.length < 2) {
+  if (ratedRecords.length < 2) {
     return (
-      <div className="rounded-2xl border border-dashed border-[#d8d3c8] bg-white px-6 py-16 text-center">
-        <GitCompareArrows className="mx-auto h-10 w-10 text-[#a39d90]" />
-        <h2 className="mt-3 text-base font-bold text-[#1c212b]">至少需要 2 部已评分作品</h2>
-        <p className="mt-1 text-xs text-[#5b6475]">
-          新建并保存两部作品的评分后，即可在此叠加双雷达图并逐项对比差异。
+      <div className="acg-panel border-dashed px-6 py-16 text-center">
+        <GitCompareArrows className="mx-auto h-9 w-9 text-[#8490a6]" />
+        <h2 className="mt-3 text-sm font-bold text-[#1c2434]">{t.compareNeedTwoTitle}</h2>
+        <p className="mt-1 text-xs text-[#536078]">
+          {t.compareNeedTwoDesc.replace('{count}', String(ratedRecords.length))}
         </p>
       </div>
     );
@@ -67,47 +91,50 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
     const r = rightCalc?.categories.find((c) => c.id === cat.id);
     return {
       id: cat.id,
-      label: cat.shortLabel,
+      label: getCategoryShort(cat.id, locale),
       value: l?.applicable ? l.score : null,
       compareValue: r?.applicable ? r.score : null,
     };
   });
 
+  const leftTitle = leftRecord ? getWorkTitle(leftRecord.work, locale) : '';
+  const rightTitle = rightRecord ? getWorkTitle(rightRecord.work, locale) : '';
+
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-4 pb-12">
       {/* Selector Bar */}
-      <section className="grid gap-4 rounded-2xl border border-[#e3dfd6] bg-white p-5 sm:grid-cols-2">
+      <section className="acg-panel grid gap-4 p-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#d94e3b]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#d94e3b]" />
-            作品 A（朱红线）
+          <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#e04868]">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-[#e04868]" />
+            {t.compareWorkA}
           </label>
           <select
-            value={leftId}
+            value={leftRecord?.work.id ?? ''}
             onChange={(e) => setLeftId(e.target.value)}
-            className="w-full rounded-xl border border-[#d8d3c8] bg-[#faf8f4] px-3 py-2.5 text-sm font-semibold text-[#1c212b] outline-none focus:border-[#d94e3b]"
+            className="w-full rounded border border-[#dfe4ec] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold text-[#1c2434] outline-none focus:border-[#e04868]"
           >
-            {records.map((r) => (
+            {ratedRecords.map((r) => (
               <option key={r.work.id} value={r.work.id}>
-                {r.work.title}
+                {getWorkTitle(r.work, locale)}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#334680]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#334680]" />
-            作品 B（靛蓝线）
+          <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#2f66b0]">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-[#2f66b0]" />
+            {t.compareWorkB}
           </label>
           <select
-            value={rightId}
+            value={rightRecord?.work.id ?? ''}
             onChange={(e) => setRightId(e.target.value)}
-            className="w-full rounded-xl border border-[#d8d3c8] bg-[#faf8f4] px-3 py-2.5 text-sm font-semibold text-[#1c212b] outline-none focus:border-[#334680]"
+            className="w-full rounded border border-[#dfe4ec] bg-[#f8f9fc] px-3 py-2 text-xs font-semibold text-[#1c2434] outline-none focus:border-[#2f66b0]"
           >
-            {records.map((r) => (
+            {ratedRecords.map((r) => (
               <option key={r.work.id} value={r.work.id}>
-                {r.work.title}
+                {getWorkTitle(r.work, locale)}
               </option>
             ))}
           </select>
@@ -117,57 +144,57 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
       {leftRecord && rightRecord && leftCalc && rightCalc && (
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Overlaid Radar */}
-          <section className="rounded-2xl border border-[#e3dfd6] bg-white p-5 lg:col-span-5">
-            <div className="mb-4 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-[#f5d3ce] bg-[#fdebe8]/50 p-3">
-                <div className="truncate text-xs font-bold text-[#d94e3b]">
-                  {leftRecord.work.title}
-                </div>
+          <section className="acg-panel p-4 lg:col-span-5">
+            <div className="mb-4 grid grid-cols-2 gap-2.5">
+              <div className="rounded border border-[#f2cbd4] bg-[#fdf0f3] p-2.5">
+                <div className="truncate text-[11px] font-bold text-[#e04868]">{leftTitle}</div>
                 <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-3xl font-black text-[#1c212b] tabular-nums">
-                    {leftCalc.finalScore?.toFixed(1) ?? '--'}
+                  <span className="font-score text-2xl font-bold text-[#1c2434]">
+                    {leftCalc.score100 ?? '--'}
+                    <span className="ml-0.5 text-xs font-normal text-[#8490a6]">
+                      {t.ptsUnit}
+                    </span>
                   </span>
-                  <span className="text-xs font-semibold text-[#5b6475]">
-                    {leftCalc.tier ? `${leftCalc.tier.rank} · ${leftCalc.tier.label}` : ''}
+                  <span className="font-score text-xs font-semibold text-[#536078]">
+                    {leftCalc.finalScore?.toFixed(1) ?? '--'}
                   </span>
                 </div>
               </div>
-              <div className="rounded-xl border border-[#cfd9ee] bg-[#eef2fa]/70 p-3">
-                <div className="truncate text-xs font-bold text-[#334680]">
-                  {rightRecord.work.title}
-                </div>
+              <div className="rounded border border-[#cbd9ee] bg-[#eef3fa] p-2.5">
+                <div className="truncate text-[11px] font-bold text-[#2f66b0]">{rightTitle}</div>
                 <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-3xl font-black text-[#1c212b] tabular-nums">
-                    {rightCalc.finalScore?.toFixed(1) ?? '--'}
+                  <span className="font-score text-2xl font-bold text-[#1c2434]">
+                    {rightCalc.score100 ?? '--'}
+                    <span className="ml-0.5 text-xs font-normal text-[#8490a6]">
+                      {t.ptsUnit}
+                    </span>
                   </span>
-                  <span className="text-xs font-semibold text-[#5b6475]">
-                    {rightCalc.tier ? `${rightCalc.tier.rank} · ${rightCalc.tier.label}` : ''}
+                  <span className="font-score text-xs font-semibold text-[#536078]">
+                    {rightCalc.finalScore?.toFixed(1) ?? '--'}
                   </span>
                 </div>
               </div>
             </div>
 
-            <RadarChart
-              axes={radarAxes}
-              primaryLabel={leftRecord.work.title}
-              compareLabel={rightRecord.work.title}
-            />
+            <RadarChart axes={radarAxes} primaryLabel={leftTitle} compareLabel={rightTitle} />
           </section>
 
           {/* Category Delta Table */}
-          <section className="rounded-2xl border border-[#e3dfd6] bg-white p-5 lg:col-span-7">
-            <h3 className="mb-3 text-sm font-bold text-[#1c212b]">各大项分数对比</h3>
+          <section className="acg-panel p-4 lg:col-span-7">
+            <h3 className="mb-3 text-xs font-bold tracking-wider text-[#536078] uppercase">
+              {t.compareTableTitle}
+            </h3>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#efece5] text-xs text-[#8b92a1]">
-                    <th className="py-2 font-semibold">维度</th>
-                    <th className="py-2 text-right font-semibold text-[#d94e3b]">作品 A</th>
-                    <th className="py-2 text-right font-semibold text-[#334680]">作品 B</th>
-                    <th className="py-2 text-right font-semibold">差值 (A - B)</th>
+                  <tr className="border-b border-[#dfe4ec] text-[#8490a6]">
+                    <th className="py-2 font-semibold">{t.compareColDim}</th>
+                    <th className="py-2 text-right font-semibold text-[#e04868]">{leftTitle}</th>
+                    <th className="py-2 text-right font-semibold text-[#2f66b0]">{rightTitle}</th>
+                    <th className="py-2 text-right font-semibold">{t.compareColDelta}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#f2efe8] tabular-nums">
+                <tbody className="divide-y divide-[#edf0f5] font-score">
                   {unionCategories.map((cat) => {
                     const l = leftCalc.categories.find((c) => c.id === cat.id);
                     const r = rightCalc.categories.find((c) => c.id === cat.id);
@@ -177,34 +204,32 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
 
                     return (
                       <tr key={cat.id}>
-                        <td className="py-2.5 font-semibold text-[#1c212b]">
-                          <span className="mr-1.5 font-mono text-xs text-[#8b92a1]">
-                            {cat.code}
-                          </span>
-                          {cat.label}
+                        <td className="py-2.5 font-sans font-semibold text-[#1c2434]">
+                          <span className="mr-1.5 font-score text-[#8490a6]">{cat.code}</span>
+                          {getCategoryLabel(cat.id, locale)}
                         </td>
-                        <td className="py-2.5 text-right font-bold text-[#1c212b]">
-                          {l?.applicable ? (ls !== null ? ls.toFixed(1) : '--') : '未开启'}
+                        <td className="py-2.5 text-right font-bold text-[#1c2434]">
+                          {l?.applicable ? (ls !== null ? ls.toFixed(1) : '--') : t.compareOff}
                         </td>
-                        <td className="py-2.5 text-right font-bold text-[#1c212b]">
-                          {r?.applicable ? (rs !== null ? rs.toFixed(1) : '--') : '未开启'}
+                        <td className="py-2.5 text-right font-bold text-[#1c2434]">
+                          {r?.applicable ? (rs !== null ? rs.toFixed(1) : '--') : t.compareOff}
                         </td>
-                        <td className="py-2.5 text-right font-mono text-xs font-bold">
+                        <td className="py-2.5 text-right font-bold">
                           {delta !== null ? (
                             <span
                               className={
                                 delta > 0.05
-                                  ? 'text-[#d94e3b]'
+                                  ? 'text-[#e04868]'
                                   : delta < -0.05
-                                    ? 'text-[#334680]'
-                                    : 'text-[#8b92a1]'
+                                    ? 'text-[#2f66b0]'
+                                    : 'text-[#8490a6]'
                               }
                             >
                               {delta > 0 ? '+' : ''}
                               {delta.toFixed(1)}
                             </span>
                           ) : (
-                            <span className="text-[#a39d90]">—</span>
+                            <span className="text-[#8490a6]">—</span>
                           )}
                         </td>
                       </tr>

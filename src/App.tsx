@@ -16,6 +16,13 @@ import { RatingWorkbench } from './components/RatingWorkbench';
 import { TemplateGuideView } from './components/TemplateGuideView';
 import { WorkSetupModal } from './components/WorkSetupModal';
 import { ACTIVE_TEMPLATE, calculateScore } from './engine/scoring';
+import {
+  getCategoryShort,
+  getTierLabel,
+  getWorkTitle,
+  type Locale,
+  useI18n,
+} from './i18n';
 import { decodeShareFromHash } from './services/shareCodec';
 import {
   exportRecordsToJson,
@@ -23,6 +30,7 @@ import {
   parseImportedRecords,
   saveRecords,
 } from './services/storage';
+import { fetchVndbBatchByIds } from './services/vndb';
 import type { RatedWorkRecord, RatingEntry, WorkMeta } from './types/rating';
 
 type AppView =
@@ -33,7 +41,26 @@ type AppView =
   | { type: 'compare'; initialLeftId?: string }
   | { type: 'guide' };
 
+const LOCALE_OPTIONS: Array<{ id: Locale; label: string }> = [
+  { id: 'zh', label: '简中' },
+  { id: 'ja', label: '日本語' },
+  { id: 'en', label: 'EN' },
+];
+
+function getExternalCompositeScore(work: WorkMeta): number {
+  const es = work.externalScores?.erogamescapeMedian;
+  const bgm = work.externalScores?.bangumiRating;
+  const vndb = work.externalScores?.vndbRating;
+  const values: number[] = [];
+  if (typeof es === 'number') values.push(es / 10);
+  if (typeof bgm === 'number') values.push(bgm);
+  if (typeof vndb === 'number') values.push(vndb);
+  if (values.length === 0) return 0;
+  return values.reduce((a, b) => a + b, 0) / values.length;
+}
+
 export const App: React.FC = () => {
+  const { locale, setLocale, t } = useI18n();
   const [records, setRecords] = useState<RatedWorkRecord[]>(() => loadRecords());
   const [view, setView] = useState<AppView>(() => {
     const shared = decodeShareFromHash(window.location.hash);
@@ -44,13 +71,61 @@ export const App: React.FC = () => {
     open: false,
   });
   const [searchText, setSearchText] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'rated' | 'unrated'>('all');
   const [filterGameplay, setFilterGameplay] = useState<'all' | 'none' | 'has'>('all');
-  const [sortBy, setSortBy] = useState<'updated' | 'score'>('score');
+  const [sortBy, setSortBy] = useState<'personal' | 'external' | 'updated'>('personal');
   const [toast, setToast] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     saveRecords(records);
+  }, [records]);
+
+  // Hydrate missing covers & live VNDB metadata once on startup
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+
+    const missingIds = records
+      .filter((r) => r.work.externalIds.vndbId && !r.work.coverUrl)
+      .map((r) => r.work.externalIds.vndbId!)
+      .slice(0, 20);
+
+    if (missingIds.length === 0) return;
+
+    fetchVndbBatchByIds(missingIds)
+      .then((hydratedMap) => {
+        if (Object.keys(hydratedMap).length === 0) return;
+        setRecords((prev) =>
+          prev.map((rec) => {
+            const vId = rec.work.externalIds.vndbId;
+            if (!vId) return rec;
+            const info = hydratedMap[vId];
+            if (!info) return rec;
+            return {
+              ...rec,
+              work: {
+                ...rec.work,
+                coverUrl: rec.work.coverUrl || info.coverUrl,
+                externalIds: {
+                  ...rec.work.externalIds,
+                  erogamescapeId:
+                    rec.work.externalIds.erogamescapeId ?? info.erogamescapeId,
+                },
+                externalScores: {
+                  ...rec.work.externalScores,
+                  vndbRating: info.vndbRating ?? rec.work.externalScores?.vndbRating,
+                  vndbVotes: info.vndbVotes ?? rec.work.externalScores?.vndbVotes,
+                },
+              },
+            };
+          })
+        );
+      })
+      .catch(() => {
+        // Offline or network blocked: keep local fallback cover gracefully
+      });
   }, [records]);
 
   useEffect(() => {
@@ -82,7 +157,7 @@ export const App: React.FC = () => {
     if (existing) {
       setRecords((prev) => prev.map((r) => (r.work.id === work.id ? { ...r, work } : r)));
       setSetupModal({ open: false });
-      showToast('已更新作品信息与事实开关，评分已按新开关实时重算');
+      showToast('已更新作品信息与事实开关');
       return;
     }
 
@@ -106,7 +181,6 @@ export const App: React.FC = () => {
     setSetupModal({ open: false });
     clearShareHash();
     setView({ type: 'rate', workId: work.id });
-    showToast(`已创建《${work.title}》，点选六档卡片即可快速打分`);
   };
 
   const handleUpdateRating = (workId: string, nextRating: RatingEntry) => {
@@ -116,7 +190,7 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteRecord = (workId: string, title: string) => {
-    if (!window.confirm(`确定删除《${title}》的本地评分记录吗？此操作无法撤销。`)) return;
+    if (!window.confirm(`确定删除《${title}》的本地记录？`)) return;
     setRecords((prev) => prev.filter((r) => r.work.id !== workId));
     if (
       (view.type === 'rate' || view.type === 'detail') &&
@@ -124,7 +198,6 @@ export const App: React.FC = () => {
     ) {
       setView({ type: 'library' });
     }
-    showToast(`已删除《${title}》`);
   };
 
   const handleExportJson = () => {
@@ -136,7 +209,7 @@ export const App: React.FC = () => {
     a.download = `galscale-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`已导出 ${records.length} 条本地评分备份`);
+    showToast(`已导出 ${records.length} 条记录`);
   };
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,9 +225,9 @@ export const App: React.FC = () => {
         }
         return Array.from(map.values());
       });
-      showToast(`成功导入 ${imported.length} 条评分记录`);
+      showToast(`已导入 ${imported.length} 条记录`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '导入备份失败');
+      showToast(err instanceof Error ? err.message : '导入失败');
     } finally {
       e.target.value = '';
     }
@@ -170,14 +243,21 @@ export const App: React.FC = () => {
           caps: rec.rating.caps,
         }),
       }))
-      .filter(({ record }) => {
+      .filter(({ record, calc }) => {
+        const isRated = calc.finalScore !== null;
+        if (filterStatus === 'rated' && !isRated) return false;
+        if (filterStatus === 'unrated' && isRated) return false;
         if (filterGameplay === 'none' && record.work.flags.gameplay !== 'none') return false;
         if (filterGameplay === 'has' && record.work.flags.gameplay === 'none') return false;
+
         const q = searchText.trim().toLowerCase();
         if (!q) return true;
         return [
           record.work.title,
           record.work.originalTitle,
+          record.work.localizedTitles?.zh,
+          record.work.localizedTitles?.ja,
+          record.work.localizedTitles?.en,
           record.work.developer,
           ...record.work.aliases,
         ]
@@ -185,12 +265,30 @@ export const App: React.FC = () => {
           .some((field) => field!.toLowerCase().includes(q));
       })
       .sort((a, b) => {
-        if (sortBy === 'score') {
-          return (b.calc.finalScore ?? -1) - (a.calc.finalScore ?? -1);
+        if (sortBy === 'personal') {
+          const scoreDiff = (b.calc.finalScore ?? -1) - (a.calc.finalScore ?? -1);
+          if (scoreDiff !== 0) return scoreDiff;
+          return getExternalCompositeScore(b.record.work) - getExternalCompositeScore(a.record.work);
         }
-        return b.record.rating.updatedAt.localeCompare(a.record.rating.updatedAt);
+        if (sortBy === 'external') {
+          return getExternalCompositeScore(b.record.work) - getExternalCompositeScore(a.record.work);
+        }
+        return b.record.rating.updatedAt.localeCompare(a.record.work.updatedAt);
       });
-  }, [records, searchText, filterGameplay, sortBy]);
+  }, [records, searchText, filterStatus, filterGameplay, sortBy]);
+
+  const ratedCount = useMemo(
+    () =>
+      records.filter(
+        (r) =>
+          calculateScore({
+            flags: r.work.flags,
+            scores: r.rating.scores,
+            caps: r.rating.caps,
+          }).finalScore !== null
+      ).length,
+    [records]
+  );
 
   const activeRecord =
     view.type === 'rate' || view.type === 'detail'
@@ -198,10 +296,11 @@ export const App: React.FC = () => {
       : undefined;
 
   return (
-    <div className="min-h-screen bg-[#f6f4ef] text-[#1c212b]">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-[#e3dfd6] bg-[#f6f4ef]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-[60px] max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <div className="min-h-screen text-[#1c2434]">
+      {/* Top 3px Sakura Ribbon + Deep Navy Header */}
+      <header className="sticky top-0 z-40 border-b border-[#111827] bg-[#192236] text-white shadow-sm">
+        <div className="h-[3px] w-full bg-[#e04868]" />
+        <div className="mx-auto flex h-[54px] max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
           {/* Brand */}
           <button
             type="button"
@@ -211,40 +310,40 @@ export const App: React.FC = () => {
             }}
             className="flex items-center gap-2.5 text-left"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1c212b] shadow-xs">
-              <svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/15 bg-[#111827]">
+              <svg viewBox="0 0 32 32" className="h-4.5 w-4.5" aria-hidden="true">
                 <path
-                  d="M7 23L16 7l9 16H7z"
+                  d="M6 23L16 7l10 16H6z"
                   fill="none"
-                  stroke="#e85d4a"
-                  strokeWidth="2.6"
+                  stroke="#ffffff"
+                  strokeWidth="2.4"
                   strokeLinejoin="round"
                 />
-                <circle cx="16" cy="18" r="2.4" fill="#f7f4ee" />
+                <circle cx="16" cy="18.5" r="2.4" fill="#e04868" />
               </svg>
             </div>
             <div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base font-black tracking-tight text-[#1c212b]">
+              <div className="flex items-baseline gap-2">
+                <span className="font-score text-base font-bold tracking-wide text-white">
                   GalScale
                 </span>
-                <span className="hidden rounded bg-[#efece5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#5b6475] sm:inline">
+                <span className="hidden rounded border border-white/15 bg-white/10 px-1.5 py-0.5 font-score text-[10px] font-semibold text-[#f3a6b6] sm:inline">
                   v{ACTIVE_TEMPLATE.version}
                 </span>
               </div>
-              <div className="hidden text-[11px] text-[#737c8c] sm:block">
-                Galgame 固定权重评分标尺
+              <div className="hidden text-[10px] text-white/55 sm:block">
+                {t.brandSubtitle}
               </div>
             </div>
           </button>
 
           {/* Navigation */}
-          <nav className="flex items-center gap-1 rounded-xl border border-[#e3dfd6] bg-white p-1">
+          <nav className="flex items-center gap-1">
             {(
               [
-                { id: 'library', label: '评分库', icon: Library },
-                { id: 'compare', label: '双作对比', icon: GitCompareArrows },
-                { id: 'guide', label: '标尺说明', icon: BookOpen },
+                { id: 'library', label: t.navLibrary, icon: Library },
+                { id: 'compare', label: t.navCompare, icon: GitCompareArrows },
+                { id: 'guide', label: t.navGuide, icon: BookOpen },
               ] as const
             ).map((nav) => {
               const Icon = nav.icon;
@@ -260,42 +359,69 @@ export const App: React.FC = () => {
                     clearShareHash();
                     setView({ type: nav.id });
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${active
-                      ? 'bg-[#1c212b] text-white'
-                      : 'text-[#5b6475] hover:bg-[#f6f4ef] hover:text-[#1c212b]'
-                    }`}
+                  className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
+                    active
+                      ? 'bg-white/15 text-white ring-1 ring-white/20'
+                      : 'text-white/65 hover:bg-white/5 hover:text-white'
+                  }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{nav.label}</span>
+                  <span className="hidden md:inline">{nav.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Primary Action */}
-          <button
-            type="button"
-            onClick={() => setSetupModal({ open: true })}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#d94e3b] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#c2402e] sm:px-4 sm:text-sm"
-          >
-            <Plus className="h-4 w-4" />
-            新建评分
-          </button>
+          {/* Right Controls: Language Switcher + Add Work */}
+          <div className="flex items-center gap-2">
+            <div
+              className="inline-flex rounded border border-white/15 bg-[#111827] p-0.5"
+              role="group"
+              aria-label="Language"
+            >
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setLocale(opt.id)}
+                  className={`rounded-[3px] px-2 py-1 text-[10.5px] font-semibold transition ${
+                    locale === opt.id
+                      ? 'bg-white text-[#192236]'
+                      : 'text-white/65 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSetupModal({ open: true })}
+              className="inline-flex items-center gap-1.5 rounded bg-[#e04868] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c43252] sm:px-3.5"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.addWork}</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
         {view.type === 'library' && (
-          <div className="space-y-5 pb-14">
-            {/* Compact Hero / Toolbar */}
-            <section className="flex flex-col gap-4 rounded-2xl border border-[#e3dfd6] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h1 className="text-lg font-extrabold text-[#1c212b]">我的 Galgame 评分库</h1>
-                <p className="mt-0.5 text-xs text-[#5b6475]">
-                  v{ACTIVE_TEMPLATE.version} 三站对齐标尺（ES / Bangumi / VNDB）· 全部本地保存 · 共{' '}
-                  <strong className="text-[#1c212b] tabular-nums">{records.length}</strong> 部作品
-                </p>
+          <div className="space-y-4 pb-14">
+            {/* Database Header Strip */}
+            <section className="acg-panel flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h1 className="text-base font-bold text-[#1c2434]">{t.libraryTitle}</h1>
+                <span className="text-xs text-[#536078]">
+                  {t.libraryStatsPrefix}{' '}
+                  <strong className="font-score text-[#1c2434]">{records.length}</strong>{' '}
+                  {t.libraryStatsUnit}（{t.libraryStatsRated}{' '}
+                  <strong className="font-score text-[#e04868]">{ratedCount}</strong>）{' '}
+                  {t.libraryStatsSuffix}
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -309,53 +435,79 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#d8d3c8] px-3 py-1.5 text-xs font-semibold text-[#5b6475] transition hover:border-[#1c212b] hover:text-[#1c212b]"
+                  className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2.5 py-1 text-xs font-medium text-[#536078] transition hover:border-[#192236] hover:text-[#1c2434]"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  导入 JSON
+                  {t.importJson}
                 </button>
                 <button
                   type="button"
                   onClick={handleExportJson}
                   disabled={records.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#d8d3c8] px-3 py-1.5 text-xs font-semibold text-[#5b6475] transition hover:border-[#1c212b] hover:text-[#1c212b] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2.5 py-1 text-xs font-medium text-[#536078] transition hover:border-[#192236] hover:text-[#1c2434] disabled:opacity-40"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  备份 JSON
+                  {t.exportJson}
                 </button>
               </div>
             </section>
 
-            {/* Search & Filters */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="relative min-w-[220px] flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8b92a1]" />
+            {/* Filter Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8490a6]" />
                 <input
                   type="text"
                   value={searchText}
                   onChange={(e) => setSearchText(e.target.value)}
-                  placeholder="筛选已评作品名、原名、社团..."
-                  className="w-full rounded-xl border border-[#e3dfd6] bg-white py-2 pr-4 pl-10 text-sm outline-none transition focus:border-[#1c212b]"
+                  placeholder={t.searchPlaceholder}
+                  className="w-full rounded border border-[#dfe4ec] bg-white py-1.5 pr-3 pl-9 text-xs text-[#1c2434] outline-none transition focus:border-[#192236]"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <div className="inline-flex rounded-xl border border-[#e3dfd6] bg-white p-1">
+                {/* Rated / Unrated filter */}
+                <div className="inline-flex rounded border border-[#dfe4ec] bg-white p-0.5">
                   {(
                     [
-                      { id: 'all', label: '全部' },
-                      { id: 'none', label: '纯阅读' },
-                      { id: 'has', label: '含玩法' },
+                      { id: 'all', label: t.statusAll },
+                      { id: 'rated', label: t.statusRated },
+                      { id: 'unrated', label: t.statusUnrated },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilterStatus(f.id)}
+                      className={`rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition ${
+                        filterStatus === f.id
+                          ? 'bg-[#e04868] text-white'
+                          : 'text-[#536078] hover:text-[#1c2434]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Gameplay filter */}
+                <div className="inline-flex rounded border border-[#dfe4ec] bg-white p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: t.filterAll },
+                      { id: 'none', label: t.filterNovel },
+                      { id: 'has', label: t.filterGameplay },
                     ] as const
                   ).map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => setFilterGameplay(f.id)}
-                      className={`rounded-lg px-2.5 py-1 font-semibold transition ${filterGameplay === f.id
-                          ? 'bg-[#1c212b] text-white'
-                          : 'text-[#5b6475] hover:text-[#1c212b]'
-                        }`}
+                      className={`rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition ${
+                        filterGameplay === f.id
+                          ? 'bg-[#192236] text-white'
+                          : 'text-[#536078] hover:text-[#1c2434]'
+                      }`}
                     >
                       {f.label}
                     </button>
@@ -364,167 +516,239 @@ export const App: React.FC = () => {
 
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'updated' | 'score')}
-                  className="rounded-xl border border-[#e3dfd6] bg-white px-3 py-2 font-semibold text-[#5b6475] outline-none"
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'personal' | 'external' | 'updated')
+                  }
+                  className="rounded border border-[#dfe4ec] bg-white px-2.5 py-1.5 text-xs font-medium text-[#536078] outline-none focus:border-[#192236]"
                 >
-                  <option value="score">按标准分排序</option>
-                  <option value="updated">按更新时间排序</option>
+                  <option value="personal">{t.sortPersonal}</option>
+                  <option value="external">{t.sortExternal}</option>
+                  <option value="updated">{t.sortUpdated}</option>
                 </select>
               </div>
             </div>
 
-            {/* Cards Grid */}
+            {/* Database Cards Grid */}
             {enrichedRecords.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#d8d3c8] bg-white px-6 py-16 text-center">
-                <p className="text-base font-bold text-[#1c212b]">还没有匹配的作品记录</p>
-                <p className="mt-1 text-xs text-[#5b6475]">
-                  点击右上角「新建评分」，可从 VNDB / Bangumi 检索或手动录入你推过的 Galgame。
-                </p>
+              <div className="acg-panel border-dashed px-6 py-16 text-center">
+                <p className="text-sm font-bold text-[#1c2434]">{t.emptyLibraryTitle}</p>
+                <p className="mt-1 text-xs text-[#536078]">{t.emptyLibraryHint}</p>
                 <button
                   type="button"
                   onClick={() => setSetupModal({ open: true })}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#d94e3b] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#c2402e]"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded bg-[#e04868] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c43252]"
                 >
-                  <Plus className="h-4 w-4" />
-                  立即新建第一部作品
+                  <Plus className="h-3.5 w-3.5" />
+                  {t.emptyLibraryCta}
                 </button>
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {enrichedRecords.map(({ record, calc }) => (
-                  <article
-                    key={record.work.id}
-                    className="group flex flex-col justify-between rounded-2xl border border-[#e3dfd6] bg-white p-5 transition hover:border-[#1c212b] hover:shadow-sm"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
-                          {record.work.coverUrl ? (
-                            <img
-                              src={record.work.coverUrl}
-                              alt={record.work.title}
-                              className="h-20 w-15 shrink-0 rounded-lg border border-[#efece5] object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-20 w-15 shrink-0 items-center justify-center rounded-lg bg-[#1c212b] text-lg font-extrabold text-white/75">
-                              {record.work.title.slice(0, 1)}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <h2
-                              onClick={() => setView({ type: 'detail', workId: record.work.id })}
-                              className="cursor-pointer truncate text-base font-extrabold text-[#1c212b] group-hover:text-[#d94e3b]"
-                            >
-                              {record.work.title}
-                            </h2>
-                            {record.work.developer && (
-                              <p className="mt-0.5 truncate text-xs text-[#5b6475]">
-                                {record.work.developer}
-                                {record.work.released ? ` · ${record.work.released}` : ''}
-                              </p>
-                            )}
-                            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                              <span className="rounded bg-[#f6f4ef] px-2 py-0.5 font-medium text-[#5b6475]">
-                                {record.work.flags.gameplay === 'core'
-                                  ? '核心玩法'
-                                  : record.work.flags.gameplay === 'aux'
-                                    ? '辅助玩法'
-                                    : '纯阅读'}
-                              </span>
-                              <span className="rounded bg-[#f6f4ef] px-2 py-0.5 font-medium text-[#5b6475]">
-                                {record.work.flags.adult ? 'R18' : '全年龄'}
-                              </span>
-                              <span className="rounded bg-[#f6f4ef] px-2 py-0.5 font-medium text-[#5b6475] tabular-nums">
-                                {calc.totalScoredItems}/{calc.totalActiveItems} 项
-                              </span>
-                            </div>
-                          </div>
-                        </div>
+              <div className="grid gap-3.5 md:grid-cols-2">
+                {enrichedRecords.map(({ record, calc }) => {
+                  const displayTitle = getWorkTitle(record.work, locale);
+                  const isRated = calc.finalScore !== null;
+                  const subTitle =
+                    record.work.originalTitle && record.work.originalTitle !== displayTitle
+                      ? record.work.originalTitle
+                      : undefined;
 
-                        {/* Score Badge */}
-                        <div className="shrink-0 text-right">
-                          <div className="flex items-baseline justify-end gap-1">
-                            <span
-                              className="text-3xl font-black leading-none tabular-nums"
-                              style={{ color: calc.tier?.color ?? '#1c212b' }}
-                            >
-                              {calc.finalScore !== null ? calc.finalScore.toFixed(1) : '--'}
-                            </span>
-                            {calc.score100 !== null && (
-                              <span className="font-mono text-[11px] font-bold text-[#8b92a1] tabular-nums">
-                                ({calc.score100})
-                              </span>
-                            )}
-                          </div>
-                          {calc.tier && (
-                            <span
-                              className="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                              style={{ backgroundColor: calc.tier.color }}
-                            >
-                              {calc.tier.rank} · {calc.tier.label}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Mini Category Bar Strip (6 Core Categories A-F) */}
-                      <div className="mt-4 grid grid-cols-6 gap-1.5">
-                        {calc.categories
-                          .filter((c) => c.applicable)
-                          .slice(0, 6)
-                          .map((cat) => (
-                            <div
-                              key={cat.id}
-                              className="rounded-lg bg-[#faf8f4] px-1 py-1.5 text-center"
-                            >
-                              <div className="text-[10px] text-[#737c8c]">{cat.shortLabel}</div>
-                              <div className="mt-0.5 font-mono text-xs font-bold text-[#1c212b] tabular-nums">
-                                {cat.score !== null ? cat.score.toFixed(1) : '--'}
+                  return (
+                    <article
+                      key={record.work.id}
+                      className="acg-panel group flex flex-col justify-between overflow-hidden transition hover:border-[#9fb0c9]"
+                    >
+                      <div className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          {/* Cover Poster + Title Block */}
+                          <div className="flex min-w-0 items-start gap-3.5">
+                            {record.work.coverUrl ? (
+                              <img
+                                src={record.work.coverUrl}
+                                alt={displayTitle}
+                                className="h-24 w-[68px] shrink-0 rounded-[4px] border border-[#dfe4ec] object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="relative flex h-24 w-[68px] shrink-0 flex-col justify-between overflow-hidden rounded-[4px] border border-[#111827] bg-[#192236] p-1.5 text-white">
+                                <span className="h-[2px] w-full bg-[#e04868]" />
+                                <span className="line-clamp-2 text-[10px] leading-tight font-bold text-white/85">
+                                  {displayTitle}
+                                </span>
+                                <span className="font-score text-[9px] text-white/45">
+                                  {record.work.released?.slice(0, 4) ?? 'GAL'}
+                                </span>
                               </div>
+                            )}
+
+                            <div className="min-w-0">
+                              <h2
+                                onClick={() =>
+                                  setView({
+                                    type: isRated ? 'detail' : 'rate',
+                                    workId: record.work.id,
+                                  })
+                                }
+                                className="cursor-pointer truncate text-[15px] font-bold text-[#1c2434] transition group-hover:text-[#e04868]"
+                              >
+                                {displayTitle}
+                              </h2>
+                              {(subTitle || record.work.developer) && (
+                                <p className="mt-0.5 truncate text-[11px] text-[#536078]">
+                                  {subTitle ? `${subTitle} · ` : ''}
+                                  {record.work.developer}
+                                  {record.work.released ? ` (${record.work.released.slice(0, 4)})` : ''}
+                                </p>
+                              )}
+
+                              {/* Spec Chips */}
+                              <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
+                                <span className="rounded-[3px] border border-[#dfe4ec] bg-[#f8f9fc] px-1.5 py-0.5 font-medium text-[#536078]">
+                                  {record.work.flags.gameplay === 'core'
+                                    ? t.coreGameplay
+                                    : record.work.flags.gameplay === 'aux'
+                                      ? t.auxGameplay
+                                      : t.pureNovel}
+                                </span>
+                                <span className="rounded-[3px] border border-[#dfe4ec] bg-[#f8f9fc] px-1.5 py-0.5 font-medium text-[#536078]">
+                                  {record.work.flags.adult ? t.adultTag : t.allAgesTag}
+                                </span>
+                                <span className="rounded-[3px] border border-[#dfe4ec] bg-[#f8f9fc] px-1.5 py-0.5 font-score font-medium text-[#536078]">
+                                  {calc.totalScoredItems}/{calc.totalActiveItems} {t.itemsSuffix}
+                                </span>
+                              </div>
+
+                              {/* External reference scores */}
+                              {(record.work.externalScores?.erogamescapeMedian ||
+                                record.work.externalScores?.bangumiRating ||
+                                record.work.externalScores?.vndbRating) && (
+                                <div className="mt-1.5 flex flex-wrap gap-2 font-score text-[10.5px] text-[#536078]">
+                                  {record.work.externalScores?.erogamescapeMedian && (
+                                    <span>
+                                      ES <strong>{record.work.externalScores.erogamescapeMedian}</strong>
+                                    </span>
+                                  )}
+                                  {record.work.externalScores?.bangumiRating && (
+                                    <span>
+                                      BGM{' '}
+                                      <strong>
+                                        {record.work.externalScores.bangumiRating.toFixed(1)}
+                                      </strong>
+                                    </span>
+                                  )}
+                                  {record.work.externalScores?.vndbRating && (
+                                    <span>
+                                      VNDB{' '}
+                                      <strong>
+                                        {record.work.externalScores.vndbRating.toFixed(1)}
+                                      </strong>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          ))}
+                          </div>
+
+                          {/* Corner Score Stamp */}
+                          <div className="shrink-0 text-right">
+                            {isRated ? (
+                              <div className="rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2.5 py-1.5">
+                                <div
+                                  className="font-score text-2xl font-bold leading-none"
+                                  style={{ color: calc.tier?.color ?? '#1c2434' }}
+                                >
+                                  {calc.score100}
+                                  <span className="ml-0.5 text-[11px] font-normal text-[#8490a6]">
+                                    {t.ptsUnit}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-end gap-1">
+                                  <span className="font-score text-[11px] font-semibold text-[#536078]">
+                                    {calc.finalScore?.toFixed(1)}
+                                  </span>
+                                  {calc.tier && (
+                                    <span
+                                      className="rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold text-white"
+                                      style={{ backgroundColor: calc.tier.color }}
+                                    >
+                                      {getTierLabel(calc.tier.rank, locale)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="rounded border border-dashed border-[#c8d1df] bg-[#f8f9fc] px-2.5 py-2 text-center">
+                                <div className="text-[11px] font-semibold text-[#8490a6]">
+                                  {t.unratedBadge}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 6-Cell Category Strip */}
+                        <div className="mt-3.5 grid grid-cols-6 divide-x divide-[#dfe4ec] overflow-hidden rounded border border-[#dfe4ec] bg-[#f8f9fc]">
+                          {calc.categories
+                            .filter((c) => c.applicable)
+                            .slice(0, 6)
+                            .map((cat) => (
+                              <div key={cat.id} className="px-1 py-1.5 text-center">
+                                <div className="truncate text-[10px] text-[#8490a6]">
+                                  {getCategoryShort(cat.id, locale)}
+                                </div>
+                                <div className="mt-0.5 font-score text-xs font-bold text-[#1c2434]">
+                                  {cat.score !== null ? cat.score.toFixed(1) : '--'}
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+
+                        {record.rating.overallComment.trim() && (
+                          <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-[#536078]">
+                            {record.rating.overallComment.trim()}
+                          </p>
+                        )}
                       </div>
 
-                      {record.rating.overallComment.trim() && (
-                        <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#5b6475]">
-                          {record.rating.overallComment.trim()}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Footer Actions */}
-                    <div className="mt-4 flex items-center justify-between border-t border-[#f2efe8] pt-3">
-                      <span className="text-[11px] text-[#8b92a1] tabular-nums">
-                        更新于 {record.rating.updatedAt.slice(0, 10)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setView({ type: 'detail', workId: record.work.id })}
-                          className="rounded-lg border border-[#e3dfd6] px-2.5 py-1 text-xs font-semibold text-[#1c212b] transition hover:border-[#1c212b]"
-                        >
-                          雷达图与分享
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setView({ type: 'rate', workId: record.work.id })}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#1c212b] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#d94e3b]"
-                        >
-                          <Edit3 className="h-3 w-3" />
-                          评分
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRecord(record.work.id, record.work.title)}
-                          className="rounded-lg p-1.5 text-[#8b92a1] transition hover:bg-red-50 hover:text-red-600"
-                          title="删除"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                      {/* Card Footer */}
+                      <div className="flex items-center justify-between border-t border-[#edf0f5] bg-[#f8f9fc] px-4 py-2">
+                        <span className="font-score text-[11px] text-[#8490a6]">
+                          {record.rating.updatedAt.slice(0, 10)}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {isRated && (
+                            <button
+                              type="button"
+                              onClick={() => setView({ type: 'detail', workId: record.work.id })}
+                              className="rounded border border-[#dfe4ec] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1c2434] transition hover:border-[#192236]"
+                            >
+                              {t.detailBtn}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setView({ type: 'rate', workId: record.work.id })}
+                            className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold text-white transition ${
+                              isRated
+                                ? 'bg-[#192236] hover:bg-[#e04868]'
+                                : 'bg-[#e04868] hover:bg-[#c43252]'
+                            }`}
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            {isRated ? t.rateBtn : t.startRateBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRecord(record.work.id, displayTitle)}
+                            className="rounded p-1 text-[#8490a6] transition hover:bg-[#fdf0f3] hover:text-[#c82348]"
+                            title={t.deleteTitle}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -573,7 +797,7 @@ export const App: React.FC = () => {
               setRecords((prev) => [cloned, ...prev]);
               clearShareHash();
               setView({ type: 'detail', workId: cloned.work.id });
-              showToast('已将该分享评分保存到你的本地评分库');
+              showToast('已收录到你的本地作品库');
             }}
             onRateSameWorkFromShared={() => {
               const now = new Date().toISOString();
@@ -601,7 +825,6 @@ export const App: React.FC = () => {
               setRecords((prev) => [freshRecord, ...prev]);
               clearShareHash();
               setView({ type: 'rate', workId });
-              showToast('已复用作品信息与事实开关，开始你的打分！');
             }}
             onToast={showToast}
           />
@@ -625,7 +848,7 @@ export const App: React.FC = () => {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed right-4 bottom-5 z-50 max-w-md rounded-xl bg-[#1c212b] px-4 py-3 text-xs font-semibold text-white shadow-xl">
+        <div className="fixed right-4 bottom-5 z-50 max-w-md rounded border border-[#111827] bg-[#192236] px-4 py-2.5 text-xs font-medium text-white shadow-lg">
           {toast}
         </div>
       )}

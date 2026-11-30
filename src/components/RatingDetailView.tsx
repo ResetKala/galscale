@@ -17,6 +17,16 @@ import {
   getStandardWeights,
   matchRubricGrade,
 } from '../engine/scoring';
+import {
+  getCategoryLabel,
+  getCategoryShort,
+  getCompletionLabel,
+  getItemLabel,
+  getTierLabel,
+  getTierSummary,
+  getWorkTitle,
+  useI18n,
+} from '../i18n';
 import { exportRatingCardPng } from '../services/cardExporter';
 import { buildErogameScapeUrl } from '../services/erogamescape';
 import { encodeShareLink } from '../services/shareCodec';
@@ -34,12 +44,6 @@ interface RatingDetailViewProps {
   onToast: (message: string) => void;
 }
 
-const COMPLETION_LABEL: Record<string, string> = {
-  all_routes: '全线通关',
-  main_route: '主线通关',
-  partial: '部分体验',
-};
-
 export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
   record,
   isSharedPreview = false,
@@ -50,12 +54,15 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
   onRateSameWorkFromShared,
   onToast,
 }) => {
+  const { locale, t } = useI18n();
   const { work, rating } = record;
   const standardWeights = useMemo(() => getStandardWeights(work.flags), [work.flags]);
   const [showPersonal, setShowPersonal] = useState(false);
   const [customWeights, setCustomWeights] = useState<Record<string, number>>(standardWeights);
   const [copiedShare, setCopiedShare] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  const displayTitle = getWorkTitle(work, locale);
 
   const standardCalc = useMemo(
     () =>
@@ -82,7 +89,7 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
 
   const radarAxes = activeCategories.map((c) => ({
     id: c.id,
-    label: c.shortLabel,
+    label: getCategoryShort(c.id, locale),
     value: c.score,
   }));
 
@@ -91,18 +98,18 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
       const link = encodeShareLink(record);
       await navigator.clipboard.writeText(link);
       setCopiedShare(true);
-      onToast('已复制无后端分享链接！发给同好打开即可查看完整雷达图与明细');
+      onToast(t.copiedBtn);
       setTimeout(() => setCopiedShare(false), 2500);
     } catch {
-      onToast('复制失败，请检查浏览器剪贴板权限');
+      onToast('复制失败，请检查剪贴板权限');
     }
   };
 
   const handleExportPng = async () => {
     try {
       setExporting(true);
-      await exportRatingCardPng(record);
-      onToast('评分卡片 PNG 已开始下载');
+      await exportRatingCardPng(record, locale);
+      onToast('PNG 评测卡已开始下载');
     } catch (err) {
       onToast(err instanceof Error ? err.message : '导出 PNG 失败');
     } finally {
@@ -121,46 +128,44 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
   const flagBadges = [
     work.flags.voice ? '有语音' : '无语音',
     work.flags.songs ? '含歌曲' : '无歌曲',
-    work.flags.multiRoute ? '多线攻略' : '单线叙事',
-    work.flags.extras ? '含额外内容' : null,
+    work.flags.multiRoute ? '多线攻略' : '单线',
+    work.flags.extras ? '含特典/鉴赏' : null,
     work.flags.gameplay === 'core'
-      ? '核心玩法 (H×25)'
+      ? `${t.coreGameplay} (H×25)`
       : work.flags.gameplay === 'aux'
-        ? '辅助玩法 (H×10)'
-        : '纯阅读 (无玩法)',
-    work.flags.adult ? '含成人场景 (S×8)' : '全年龄',
+        ? `${t.auxGameplay} (H×10)`
+        : t.pureNovel,
+    work.flags.adult ? `${t.adultTag} (S×8)` : t.allAgesTag,
   ].filter(Boolean) as string[];
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-4 pb-12">
       {/* Shared Preview Banner */}
       {isSharedPreview && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#c9d4ec] bg-[#eef2fa] px-4 py-3.5 text-sm text-[#1c212b]">
+        <div className="acg-panel flex flex-wrap items-center justify-between gap-3 border-[#2f66b0]/40 bg-[#eef3fa] px-4 py-3 text-xs text-[#1c2434]">
           <div>
-            <span className="font-bold text-[#334680]">来自链接分享的评分视图</span>
-            <p className="text-xs text-[#4a5a80]">
-              当前数据通过 URL 离线解码，未上传至任何服务器。你可以直接收藏或使用同一模板自己打分对比。
-            </p>
+            <span className="font-bold text-[#2f66b0]">{t.sharedBannerTitle}</span>
+            <p className="mt-0.5 text-[#536078]">{t.sharedBannerDesc}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {onSaveSharedToLibrary && (
               <button
                 type="button"
                 onClick={onSaveSharedToLibrary}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#334680] bg-white px-3.5 py-2 text-xs font-semibold text-[#334680] transition hover:bg-[#334680] hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded border border-[#2f66b0] bg-white px-3 py-1.5 text-xs font-semibold text-[#2f66b0] transition hover:bg-[#2f66b0] hover:text-white"
               >
                 <BookmarkPlus className="h-3.5 w-3.5" />
-                保存到我的评分库
+                {t.saveToLibBtn}
               </button>
             )}
             {onRateSameWorkFromShared && (
               <button
                 type="button"
                 onClick={onRateSameWorkFromShared}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#d94e3b] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#c2402e]"
+                className="inline-flex items-center gap-1.5 rounded bg-[#e04868] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c43252]"
               >
                 <Edit3 className="h-3.5 w-3.5" />
-                我来给这部作品打分
+                {t.rateSameBtn}
               </button>
             )}
           </div>
@@ -168,14 +173,14 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
       )}
 
       {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#e3dfd6] bg-white px-3.5 py-2 text-xs font-semibold text-[#5b6475] transition hover:border-[#1c212b] hover:text-[#1c212b]"
+          className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-3 py-1.5 text-xs font-medium text-[#536078] transition hover:border-[#192236] hover:text-[#1c2434]"
         >
-          <ArrowLeft className="h-4 w-4" />
-          返回评分库
+          <ArrowLeft className="h-3.5 w-3.5" />
+          {t.backLibrary}
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -183,102 +188,110 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
             type="button"
             onClick={handleExportPng}
             disabled={exporting}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d8d3c8] bg-white px-3.5 py-2 text-xs font-semibold text-[#1c212b] transition hover:border-[#1c212b]"
+            className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-3 py-1.5 text-xs font-semibold text-[#1c2434] transition hover:border-[#192236]"
           >
             <Download className="h-3.5 w-3.5" />
-            {exporting ? '生成中...' : '导出 PNG 评分卡'}
+            {exporting ? t.exportingBtn : t.exportPngBtn}
           </button>
           <button
             type="button"
             onClick={handleCopyShare}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d8d3c8] bg-white px-3.5 py-2 text-xs font-semibold text-[#1c212b] transition hover:border-[#1c212b]"
+            className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-3 py-1.5 text-xs font-semibold text-[#1c2434] transition hover:border-[#192236]"
           >
             {copiedShare ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-[#1a7f74]" />
             ) : (
               <Share2 className="h-3.5 w-3.5" />
             )}
-            {copiedShare ? '链接已复制' : '复制分享链接'}
+            {copiedShare ? t.copiedBtn : t.copyShareBtn}
           </button>
           {!isSharedPreview && onCompareWith && (
             <button
               type="button"
               onClick={onCompareWith}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#d8d3c8] bg-white px-3.5 py-2 text-xs font-semibold text-[#334680] transition hover:border-[#334680]"
+              className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-3 py-1.5 text-xs font-semibold text-[#2f66b0] transition hover:border-[#2f66b0]"
             >
               <GitCompareArrows className="h-3.5 w-3.5" />
-              双作对比
+              {t.compareBtn}
             </button>
           )}
           {!isSharedPreview && onEdit && (
             <button
               type="button"
               onClick={onEdit}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1c212b] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#d94e3b]"
+              className="inline-flex items-center gap-1.5 rounded bg-[#192236] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#e04868]"
             >
               <Edit3 className="h-3.5 w-3.5" />
-              继续编辑评分
+              {t.editScoreBtn}
             </button>
           )}
         </div>
       </div>
 
-      {/* Hero Banner */}
-      <section className="overflow-hidden rounded-2xl border border-[#e3dfd6] bg-[#1c212b] text-white shadow-sm">
-        <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between">
+      {/* Magazine Masthead Card */}
+      <section className="acg-panel overflow-hidden border-l-4 border-l-[#e04868]">
+        <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             {work.coverUrl ? (
               <img
                 src={work.coverUrl}
-                alt={work.title}
-                className="h-28 w-20 shrink-0 rounded-xl border border-white/15 object-cover"
+                alt={displayTitle}
+                className="h-32 w-[90px] shrink-0 rounded-[4px] border border-[#dfe4ec] object-cover"
               />
             ) : (
-              <div className="flex h-28 w-20 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-xl font-extrabold text-white/40">
-                {work.title.slice(0, 1)}
+              <div className="flex h-32 w-[90px] shrink-0 flex-col justify-between rounded-[4px] border border-[#111827] bg-[#192236] p-2 text-white">
+                <span className="h-[3px] w-full bg-[#e04868]" />
+                <span className="line-clamp-3 text-xs leading-snug font-bold text-white/90">
+                  {displayTitle}
+                </span>
+                <span className="font-score text-[10px] text-white/50">
+                  {work.released?.slice(0, 4) ?? 'GAL'}
+                </span>
               </div>
             )}
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
-                <span className="font-mono text-[#f3a69b]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8490a6]">
+                <span className="font-score font-semibold text-[#e04868]">
                   GALSCALE v{standardCalc.templateVersion}
                 </span>
                 <span>·</span>
-                <span>{COMPLETION_LABEL[rating.completion]}</span>
+                <span className="font-medium text-[#536078]">
+                  {getCompletionLabel(rating.completion, locale)}
+                </span>
                 {work.released && (
                   <>
                     <span>·</span>
-                    <span>{work.released}</span>
+                    <span className="font-score">{work.released}</span>
                   </>
                 )}
               </div>
-              <h1 className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
-                {work.title}
+              <h1 className="mt-1 text-xl font-bold tracking-tight text-[#1c2434] sm:text-2xl">
+                {displayTitle}
               </h1>
-              {work.originalTitle && (
-                <p className="mt-0.5 text-xs text-white/65">{work.originalTitle}</p>
+              {work.originalTitle && work.originalTitle !== displayTitle && (
+                <p className="mt-0.5 text-xs text-[#536078]">{work.originalTitle}</p>
               )}
               {work.developer && (
-                <p className="mt-1 text-xs text-white/75">社团 / 开发：{work.developer}</p>
+                <p className="mt-1 text-xs text-[#536078]">
+                  <strong className="text-[#1c2434]">{work.developer}</strong>
+                </p>
               )}
 
               {/* External links */}
-              <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
                 {work.externalIds.vndbId && (
                   <a
                     href={`https://vndb.org/${work.externalIds.vndbId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-white/90 transition hover:bg-white/20"
+                    className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#2f66b0] hover:text-[#2f66b0]"
                   >
                     VNDB {work.externalIds.vndbId}
                     {work.externalScores?.vndbRating && (
-                      <strong className="tabular-nums">
-                        · {work.externalScores.vndbRating.toFixed(1)}
-                      </strong>
+                      <strong>· {work.externalScores.vndbRating.toFixed(1)}</strong>
                     )}
-                    <ExternalLink className="h-3 w-3 opacity-70" />
+                    <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
                 {work.externalIds.bangumiId && (
@@ -286,15 +299,13 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                     href={`https://bgm.tv/subject/${work.externalIds.bangumiId}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-white/90 transition hover:bg-white/20"
+                    className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#e04868] hover:text-[#e04868]"
                   >
                     Bangumi #{work.externalIds.bangumiId}
                     {work.externalScores?.bangumiRating && (
-                      <strong className="tabular-nums">
-                        · {work.externalScores.bangumiRating.toFixed(1)}
-                      </strong>
+                      <strong>· {work.externalScores.bangumiRating.toFixed(1)}</strong>
                     )}
-                    <ExternalLink className="h-3 w-3 opacity-70" />
+                    <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
                 {work.externalIds.erogamescapeId && (
@@ -302,84 +313,85 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                     href={buildErogameScapeUrl(work.externalIds.erogamescapeId)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-white/90 transition hover:bg-white/20"
+                    className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#192236]"
                   >
-                    批评空间 #{work.externalIds.erogamescapeId}
+                    ES #{work.externalIds.erogamescapeId}
                     {work.externalScores?.erogamescapeMedian && (
-                      <strong className="tabular-nums">
-                        · 中央值 {work.externalScores.erogamescapeMedian}
+                      <strong>
+                        · {t.medianPrefix} {work.externalScores.erogamescapeMedian}
                       </strong>
                     )}
-                    <ExternalLink className="h-3 w-3 opacity-70" />
+                    <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Standard Score Box */}
-          <div className="flex shrink-0 flex-row items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 px-5 py-4 sm:flex-col sm:items-end">
+          {/* Score Stamp Box */}
+          <div className="flex shrink-0 flex-row items-center justify-between gap-4 rounded border border-[#dfe4ec] bg-[#192236] px-5 py-4 text-white sm:flex-col sm:items-end">
             <div className="text-left sm:text-right">
-              <div className="text-[11px] font-semibold tracking-wider text-white/60 uppercase">
-                GalScale 标准分
+              <div className="font-score text-[10px] tracking-wider text-white/60 uppercase">
+                {t.totalScoreLabel}
               </div>
-              <div className="mt-0.5 flex items-baseline gap-2 sm:justify-end">
-                <span className="text-5xl font-black tracking-tight tabular-nums">
+              <div className="mt-0.5 flex items-baseline gap-1.5 sm:justify-end">
+                <span className="font-score text-5xl font-bold leading-none">
+                  {standardCalc.score100 !== null ? standardCalc.score100 : '--'}
+                </span>
+                <span className="font-score text-sm text-white/65">
+                  {t.ptsUnit} /{' '}
                   {standardCalc.finalScore !== null ? standardCalc.finalScore.toFixed(1) : '--'}
                 </span>
-                {standardCalc.score100 !== null && (
-                  <span className="font-mono text-base font-bold text-white/60 tabular-nums">
-                    / {standardCalc.score100}分
-                  </span>
-                )}
               </div>
             </div>
             {standardCalc.tier && (
               <div className="text-right">
                 <span
-                  className="inline-block rounded-full px-3 py-0.5 text-xs font-bold text-white"
+                  className="inline-block rounded px-2.5 py-0.5 font-score text-xs font-bold text-white"
                   style={{ backgroundColor: standardCalc.tier.color }}
                 >
-                  {standardCalc.tier.rank} · {standardCalc.tier.label}
+                  {standardCalc.tier.rank} · {getTierLabel(standardCalc.tier.rank, locale)}
                 </span>
-                <p className="mt-1 text-[11px] text-white/65">{standardCalc.tier.summary}</p>
+                <p className="mt-1 text-[11px] text-white/70">
+                  {getTierSummary(standardCalc.tier.rank, locale)}
+                </p>
               </div>
             )}
           </div>
         </div>
 
-        {/* 3-Platform Calibration Strip */}
+        {/* 3-Platform Benchmark Bar */}
         {standardCalc.tier && (
-          <div className="grid gap-2 border-t border-white/10 bg-white/[0.04] px-6 py-3 text-xs sm:grid-cols-3">
-            <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5">
-              <span className="text-white/60">批评空间同档</span>
-              <span className="font-semibold text-white tabular-nums">
+          <div className="grid gap-px border-t border-[#dfe4ec] bg-[#dfe4ec] text-xs sm:grid-cols-3">
+            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
+              <span className="text-[#8490a6]">{t.esSameTier}</span>
+              <span className="font-score font-semibold text-[#1c2434]">
                 {standardCalc.tier.benchmarks.erogamescape}
                 {work.externalScores?.erogamescapeMedian && (
-                  <span className="ml-1.5 text-[#f3a69b]">
-                    (实测 {work.externalScores.erogamescapeMedian})
+                  <span className="ml-1.5 text-[#e04868]">
+                    ({t.actualScorePrefix} {work.externalScores.erogamescapeMedian})
                   </span>
                 )}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5">
-              <span className="text-white/60">Bangumi 同档</span>
-              <span className="font-semibold text-white tabular-nums">
+            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
+              <span className="text-[#8490a6]">{t.bgmSameTier}</span>
+              <span className="font-score font-semibold text-[#1c2434]">
                 {standardCalc.tier.benchmarks.bangumi}
                 {work.externalScores?.bangumiRating && (
-                  <span className="ml-1.5 text-[#f3a69b]">
-                    (实测 {work.externalScores.bangumiRating.toFixed(1)})
+                  <span className="ml-1.5 text-[#e04868]">
+                    ({t.actualScorePrefix} {work.externalScores.bangumiRating.toFixed(1)})
                   </span>
                 )}
               </span>
             </div>
-            <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5">
-              <span className="text-white/60">VNDB 同档</span>
-              <span className="font-semibold text-white tabular-nums">
+            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
+              <span className="text-[#8490a6]">{t.vndbSameTier}</span>
+              <span className="font-score font-semibold text-[#1c2434]">
                 {standardCalc.tier.benchmarks.vndb}
                 {work.externalScores?.vndbRating && (
-                  <span className="ml-1.5 text-[#f3a69b]">
-                    (实测 {work.externalScores.vndbRating.toFixed(1)})
+                  <span className="ml-1.5 text-[#e04868]">
+                    ({t.actualScorePrefix} {work.externalScores.vndbRating.toFixed(1)})
                   </span>
                 )}
               </span>
@@ -387,97 +399,102 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
           </div>
         )}
 
-        {/* Flags footer strip */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 bg-black/20 px-6 py-2.5 text-[11px] text-white/75">
-          <span className="mr-1 font-semibold text-white/50">作品事实开关：</span>
+        {/* Flags Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#edf0f5] bg-white px-5 py-2 text-[11px] text-[#536078]">
+          <span className="mr-1 font-semibold text-[#8490a6]">{t.flagsPrefix}</span>
           {flagBadges.map((badge) => (
-            <span key={badge} className="rounded-md bg-white/10 px-2 py-0.5">
+            <span
+              key={badge}
+              className="rounded-[3px] border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5"
+            >
               {badge}
             </span>
           ))}
         </div>
       </section>
 
-      {/* Cap Warning if triggered */}
+      {/* Cap Warning */}
       {standardCalc.appliedTotalCap && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+        <div className="acg-panel flex items-start gap-2 border-[#f2cbd4] bg-[#fdf0f3] px-4 py-2.5 text-xs text-[#c82348]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <span className="font-bold">总分已触发封顶：</span>
-            {standardCalc.appliedTotalCap.reason}（加权原始分 {standardCalc.rawScore?.toFixed(2)}{' '}
-            → 最终分 {standardCalc.finalScore?.toFixed(1)}）
+            <strong>{t.capTriggeredLabel}</strong>
+            {standardCalc.appliedTotalCap.reason}（{t.rawPrefix} {standardCalc.rawScore?.toFixed(2)} →{' '}
+            {standardCalc.finalScore?.toFixed(1)}）
           </div>
         </div>
       )}
 
       {/* Overall Comment */}
       {rating.overallComment.trim() && (
-        <section className="rounded-2xl border border-[#e3dfd6] bg-white p-5">
-          <h2 className="text-xs font-bold tracking-wider text-[#8b92a1] uppercase">综合评价</h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#1c212b]">
+        <section className="acg-panel p-4">
+          <h2 className="font-score text-[11px] font-bold tracking-wider text-[#8490a6] uppercase">
+            {t.reviewCommentHeading}
+          </h2>
+          <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-[#1c2434]">
             {rating.overallComment.trim()}
           </p>
         </section>
       )}
 
-      {/* Main Dashboard: Radar + Personal Perspective | Category Breakdown */}
+      {/* 2-Column Breakdown */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left column: Radar + Personal Perspective */}
-        <div className="space-y-5 lg:col-span-5">
-          <section className="rounded-2xl border border-[#e3dfd6] bg-white p-5">
-            <h2 className="mb-2 text-sm font-bold text-[#1c212b]">多维表现雷达图</h2>
-            <RadarChart axes={radarAxes} primaryLabel={work.title} />
+        {/* Left: Radar + Personal Weights */}
+        <div className="space-y-4 lg:col-span-5">
+          <section className="acg-panel p-4">
+            <h2 className="mb-2 text-xs font-bold tracking-wider text-[#536078] uppercase">
+              {t.radarHeading}
+            </h2>
+            <RadarChart axes={radarAxes} primaryLabel={displayTitle} />
           </section>
 
-          {/* Personal Perspective ("我的分") */}
-          <section className="rounded-2xl border border-[#e3dfd6] bg-white p-5">
+          <section className="acg-panel p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Sliders className="h-4 w-4 text-[#334680]" />
+                <Sliders className="h-4 w-4 text-[#2f66b0]" />
                 <div>
-                  <h2 className="text-sm font-bold text-[#1c212b]">个人视角（「我的分」）</h2>
-                  <p className="text-[11px] text-[#5b6475]">
-                    拖动权重试算你更看重的维度，不影响官方标准分
-                  </p>
+                  <h2 className="text-xs font-bold text-[#1c2434]">{t.personalWeightTitle}</h2>
+                  <p className="text-[11px] text-[#8490a6]">{t.personalWeightDesc}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPersonal((v) => !v)}
-                className="rounded-lg border border-[#d8d3c8] px-2.5 py-1 text-xs font-semibold text-[#1c212b] hover:bg-[#f6f4ef]"
+                className="rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2.5 py-1 text-[11px] font-semibold text-[#1c2434] hover:border-[#192236]"
               >
-                {showPersonal ? '收起调权' : '自定义权重'}
+                {showPersonal ? t.personalCollapse : t.personalExpand}
               </button>
             </div>
 
             {showPersonal && (
-              <div className="mt-4 space-y-3 border-t border-[#efece5] pt-4">
-                <div className="flex items-center justify-between rounded-xl bg-[#eef2fa] px-3.5 py-2.5">
+              <div className="mt-3 space-y-3 border-t border-[#edf0f5] pt-3">
+                <div className="flex items-center justify-between rounded border border-[#d6e0f0] bg-[#eef3fa] px-3 py-2">
                   <div>
-                    <div className="text-[11px] font-semibold text-[#4a5a80]">按个人权重重算</div>
-                    <div className="text-xs text-[#5b6475]">
-                      标准分 {standardCalc.finalScore?.toFixed(1) ?? '--'}
+                    <div className="text-[11px] font-semibold text-[#2f66b0]">
+                      {t.personalResultLabel}
+                    </div>
+                    <div className="text-[11px] text-[#536078]">
+                      {t.standardScorePrefix} {standardCalc.finalScore?.toFixed(1) ?? '--'}
                       {isWeightsCustomized &&
                         personalCalc.finalScore !== null &&
                         standardCalc.finalScore !== null && (
-                          <span className="ml-1.5 font-semibold text-[#334680] tabular-nums">
-                            (差值{' '}
-                            {personalCalc.finalScore - standardCalc.finalScore >= 0 ? '+' : ''}
+                          <span className="ml-1.5 font-score font-semibold text-[#2f66b0]">
+                            ({personalCalc.finalScore - standardCalc.finalScore >= 0 ? '+' : ''}
                             {(personalCalc.finalScore - standardCalc.finalScore).toFixed(1)})
                           </span>
                         )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-2xl font-black text-[#334680] tabular-nums">
+                    <span className="font-score text-2xl font-bold text-[#2f66b0]">
                       {personalCalc.finalScore !== null ? personalCalc.finalScore.toFixed(1) : '--'}
                     </span>
                     {isWeightsCustomized && (
                       <button
                         type="button"
                         onClick={resetPersonalWeights}
-                        className="rounded-lg p-1.5 text-[#334680] hover:bg-white"
-                        title="恢复标准权重"
+                        className="rounded p-1 text-[#2f66b0] hover:bg-white"
+                        title={t.resetWeightsTitle}
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                       </button>
@@ -485,13 +502,13 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {activeCategories.map((cat) => {
                     const currentW = customWeights[cat.id] ?? cat.weight;
                     return (
                       <div key={cat.id} className="flex items-center gap-3 text-xs">
-                        <span className="w-20 shrink-0 font-semibold text-[#1c212b]">
-                          {cat.code} {cat.shortLabel}
+                        <span className="w-20 shrink-0 font-medium text-[#1c2434]">
+                          {cat.code} {getCategoryShort(cat.id, locale)}
                         </span>
                         <input
                           type="range"
@@ -507,7 +524,7 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                           }
                           className="scale-slider flex-1"
                         />
-                        <span className="w-12 text-right font-mono font-bold text-[#334680] tabular-nums">
+                        <span className="w-10 text-right font-score font-bold text-[#2f66b0]">
                           {currentW}
                         </span>
                       </div>
@@ -519,90 +536,87 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
           </section>
         </div>
 
-        {/* Right column: Category Breakdown + Sub-item Details */}
+        {/* Right: Category Table & Sub-item Breakdown */}
         <div className="space-y-3 lg:col-span-7">
           {activeCategories.map((cat) => (
-            <section
-              key={cat.id}
-              className="rounded-2xl border border-[#e3dfd6] bg-white p-4 sm:p-5"
-            >
-              <div className="flex items-center justify-between gap-2">
+            <section key={cat.id} className="acg-panel overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-[#edf0f5] bg-[#f8f9fc] px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#1c212b] text-[11px] font-bold text-white">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] bg-[#192236] font-score text-[11px] font-bold text-white">
                     {cat.code}
                   </span>
-                  <h3 className="text-sm font-bold text-[#1c212b]">{cat.label}</h3>
-                  <span className="rounded bg-[#efece5] px-1.5 py-0.5 text-[11px] font-medium text-[#5b6475] tabular-nums">
-                    权重 {cat.weight}
+                  <h3 className="text-sm font-bold text-[#1c2434]">
+                    {getCategoryLabel(cat.id, locale)}
+                  </h3>
+                  <span className="rounded border border-[#dfe4ec] bg-white px-1.5 py-0.5 font-score text-[10px] font-semibold text-[#536078]">
+                    {t.weightLabel} {cat.weight}
                   </span>
                 </div>
                 <span
-                  className={`text-lg font-extrabold tabular-nums ${cat.triggersLowCap ? 'text-red-600' : 'text-[#1c212b]'
-                    }`}
+                  className={`font-score text-lg font-bold ${
+                    cat.triggersLowCap ? 'text-[#c82348]' : 'text-[#1c2434]'
+                  }`}
                 >
                   {cat.score !== null ? cat.score.toFixed(1) : 'N/A'}
                 </span>
               </div>
 
-              {/* Progress Bar */}
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#efece5]">
-                <div
-                  className="h-full rounded-full transition-all"
-                  style={{
-                    width: `${((cat.score ?? 0) / 10) * 100}%`,
-                    backgroundColor: cat.triggersLowCap
-                      ? '#dc2626'
-                      : (cat.score ?? 0) >= 8.5
-                        ? '#d94e3b'
-                        : (cat.score ?? 0) >= 7.5
-                          ? '#0f766e'
-                          : '#334680',
-                  }}
-                />
-              </div>
+              <div className="px-4 py-3">
+                <div className="mb-3 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#edf0f5]">
+                  <div
+                    className="h-full transition-all"
+                    style={{
+                      width: `${((cat.score ?? 0) / 10) * 100}%`,
+                      backgroundColor: cat.triggersLowCap
+                        ? '#c82348'
+                        : (cat.score ?? 0) >= 8.5
+                          ? '#e04868'
+                          : '#2f66b0',
+                    }}
+                  />
+                </div>
 
-              {/* Sub-items compact grid */}
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {cat.itemResults
-                  .filter((it) => it.applicable)
-                  .map((it) => {
-                    const note = rating.notes[it.id]?.trim();
-                    const grade = matchRubricGrade(it.effectiveScore);
-                    return (
-                      <div
-                        key={it.id}
-                        className="rounded-xl border border-[#efece5] bg-[#faf8f4] px-3 py-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-[#1c212b]">
-                            <span className="mr-1 font-mono text-[#8b92a1]">{it.id}</span>
-                            {it.label}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            {grade && (
-                              <span
-                                className="inline-flex h-4 w-4 items-center justify-center rounded text-[10px] font-black text-white"
-                                style={{ backgroundColor: grade.color }}
-                              >
-                                {grade.grade}
-                              </span>
-                            )}
-                            <span className="font-mono text-xs font-bold text-[#1c212b] tabular-nums">
-                              {it.effectiveScore !== null ? it.effectiveScore.toFixed(1) : 'N/A'}
+                <div className="divide-y divide-[#edf0f5]">
+                  {cat.itemResults
+                    .filter((it) => it.applicable)
+                    .map((it) => {
+                      const note = rating.notes[it.id]?.trim();
+                      const grade = matchRubricGrade(it.effectiveScore);
+                      return (
+                        <div key={it.id} className="py-2 first:pt-0 last:pb-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#1c2434]">
+                              <span className="mr-1.5 font-score text-[#8490a6]">{it.id}</span>
+                              {getItemLabel(it.id, locale)}
                             </span>
+                            <div className="flex items-center gap-1.5">
+                              {it.cappedBy && (
+                                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                  ≤ {it.effectiveScore?.toFixed(1)}
+                                </span>
+                              )}
+                              {grade && (
+                                <span
+                                  className="inline-flex h-4 w-4 items-center justify-center rounded-[3px] font-score text-[10px] font-bold text-white"
+                                  style={{ backgroundColor: grade.color }}
+                                >
+                                  {grade.grade}
+                                </span>
+                              )}
+                              <span className="w-8 text-right font-score text-xs font-bold text-[#1c2434]">
+                                {it.effectiveScore !== null ? it.effectiveScore.toFixed(1) : 'N/A'}
+                              </span>
+                            </div>
                           </div>
+                          {note && (
+                            <p className="mt-1 text-[11px] leading-relaxed text-[#536078]">
+                              {note}
+                            </p>
+                          )}
                         </div>
-                        {it.cappedBy && (
-                          <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
-                            受「{it.cappedBy}」限至 {it.effectiveScore?.toFixed(1)}
-                          </div>
-                        )}
-                        {note && (
-                          <p className="mt-1 text-[11px] leading-relaxed text-[#5b6475]">{note}</p>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                </div>
               </div>
             </section>
           ))}

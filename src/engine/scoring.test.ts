@@ -9,7 +9,7 @@ import {
 import type { WorkFlags } from '../types/rating';
 
 describe('GalScale v2.0 scoring engine (ErogameScape / Bangumi / VNDB aligned)', () => {
-  it('sums core category weights to exactly 100 and aligns standard commercial average to 6.8–7.4 (B)', () => {
+  it('sums core category weights to exactly 100 and aligns standard commercial average to 6.8–7.4 (70台)', () => {
     const flags: WorkFlags = {
       voice: true,
       songs: true,
@@ -34,11 +34,12 @@ describe('GalScale v2.0 scoring engine (ErogameScape / Bangumi / VNDB aligned)',
     // (6.8*75 + 7.6*25) / 100 = 7.0
     expect(res.finalScore).toBe(7.0);
     expect(res.score100).toBe(70);
-    expect(res.tier?.rank).toBe('B');
+    expect(res.tier?.rank).toBe('70台');
+    expect(res.tier?.label).toBe('及格');
     expect(res.tier?.benchmarks.erogamescape).toContain('70–74');
   });
 
-  it('calibrates top masterpieces to 9.0+ (SSS / ErogameScape 90台)', () => {
+  it('calibrates top masterpieces to 9.0+ (90+ 神作 / ErogameScape 90台)', () => {
     const flags: WorkFlags = {
       voice: true,
       songs: true,
@@ -60,8 +61,8 @@ describe('GalScale v2.0 scoring engine (ErogameScape / Bangumi / VNDB aligned)',
     const res = calculateScore({ flags, scores });
     expect(res.activeWeightSum).toBe(133); // 100 + 25 + 8
     expect(res.finalScore).toBeGreaterThanOrEqual(9.0);
-    expect(res.tier?.rank).toBe('SSS');
-    expect(res.tier?.label).toBe('传世神作');
+    expect(res.tier?.rank).toBe('90+');
+    expect(res.tier?.label).toBe('神作');
   });
 
   it('normalizes cleanly when optional modules and flag-gated sub-items are off', () => {
@@ -109,7 +110,7 @@ describe('GalScale v2.0 scoring engine (ErogameScape / Bangumi / VNDB aligned)',
       caps: ['bad_ending'],
     });
     expect(badEnding.finalScore).toBe(7.8);
-    expect(badEnding.tier?.rank).toBe('A'); // Cannot reach 8.0+ 名作档
+    expect(badEnding.tier?.rank).toBe('75+'); // Cannot reach 8.0+ 佳作档
 
     const techIssue = calculateScore({
       flags,

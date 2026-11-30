@@ -6,6 +6,11 @@ export interface SearchCandidate {
   source: 'vndb' | 'bangumi' | 'erogamescape';
   title: string;
   originalTitle?: string;
+  localizedTitles?: {
+    zh?: string;
+    ja?: string;
+    en?: string;
+  };
   aliases: string[];
   developer?: string;
   released?: string;
@@ -90,14 +95,17 @@ function stripVndbMarkup(text?: string | null): string | undefined {
 function pickPreferredTitles(item: VndbVnItem): {
   title: string;
   originalTitle?: string;
+  localizedTitles: { zh?: string; ja?: string; en?: string };
   aliases: string[];
 } {
   const titles = item.titles ?? [];
   const zhHans = titles.find((t) => t.lang === 'zh-Hans')?.title;
   const zhHant = titles.find((t) => t.lang === 'zh-Hant')?.title;
   const ja = titles.find((t) => t.lang === 'ja')?.title || item.alttitle || undefined;
+  const en = titles.find((t) => t.lang === 'en')?.title || item.title;
 
-  const primary = zhHans || zhHant || ja || item.title;
+  const zh = zhHans || zhHant;
+  const primary = zh || ja || item.title;
   const originalTitle = ja && ja !== primary ? ja : item.title !== primary ? item.title : undefined;
 
   const aliasSet = new Set<string>();
@@ -110,6 +118,11 @@ function pickPreferredTitles(item: VndbVnItem): {
   return {
     title: primary,
     originalTitle,
+    localizedTitles: {
+      zh: zh || undefined,
+      ja: ja || item.title,
+      en: en || item.title,
+    },
     aliases: Array.from(aliasSet).slice(0, 5),
   };
 }
@@ -137,7 +150,6 @@ function inferFlagsFromVndb(item: VndbVnItem): {
   const hasTag = (patterns: string[]) =>
     tagNames.some((name) => patterns.some((p) => name.includes(p)));
 
-  // Adult content inference
   if (hasTag(['all ages', 'no sexual content'])) {
     flags.adult = false;
     hints.adult = 'VNDB 标签显示为全年龄 / 无成人内容';
@@ -149,7 +161,6 @@ function inferFlagsFromVndb(item: VndbVnItem): {
     hints.adult = 'VNDB 标签/分级提示含成人内容';
   }
 
-  // Gameplay inference
   let gameplay: GameplayLevel = 'none';
   if (
     hasTag([
@@ -181,7 +192,6 @@ function inferFlagsFromVndb(item: VndbVnItem): {
   }
   flags.gameplay = gameplay;
 
-  // Multi-route inference
   if (hasTag(['linear plot', 'kinetic novel', 'single ending', 'no choices'])) {
     flags.multiRoute = false;
     hints.multiRoute = 'VNDB 标签提示为单线/视觉小说结构';
@@ -190,14 +200,13 @@ function inferFlagsFromVndb(item: VndbVnItem): {
     hints.multiRoute = 'VNDB 标签提示含多结局/多攻略线路';
   }
 
-  // Voice hint (VNDB VN endpoint doesn't return release-level voice directly, default true for commercial galgames)
   hints.voice = '默认开启，若为无配音独立作品请手动关闭';
 
   return { flags, hints };
 }
 
 function mapVndbItem(item: VndbVnItem): SearchCandidate {
-  const { title, originalTitle, aliases } = pickPreferredTitles(item);
+  const { title, originalTitle, localizedTitles, aliases } = pickPreferredTitles(item);
   const dev = item.developers?.[0];
   const developer = dev ? dev.original || dev.name : undefined;
   const egsId = extractEgsIdFromExtlinks(item.extlinks);
@@ -208,6 +217,7 @@ function mapVndbItem(item: VndbVnItem): SearchCandidate {
     source: 'vndb',
     title,
     originalTitle,
+    localizedTitles,
     aliases,
     developer,
     released: item.released ?? undefined,
@@ -238,7 +248,6 @@ export async function searchVndb(query: string): Promise<SearchCandidate[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
-  // Support direct VNDB ID or URL paste (e.g. "v17" or "https://vndb.org/v17")
   const idMatch = trimmed.match(/(?:vndb\.org\/)?(v\d+)/i);
   const filters = idMatch
     ? ['id', '=', idMatch[1].toLowerCase()]
@@ -261,4 +270,52 @@ export async function searchVndb(query: string): Promise<SearchCandidate[]> {
 
   const data = (await response.json()) as VndbResponse;
   return (data.results ?? []).map(mapVndbItem);
+}
+
+export interface VndbHydrationEntry {
+  vndbId: string;
+  coverUrl?: string;
+  vndbRating?: number;
+  vndbVotes?: number;
+  erogamescapeId?: number;
+}
+
+/**
+ * Fetches cover art, live VNDB score/votes, and ErogameScape extlinks in a single batch query.
+ */
+export async function fetchVndbBatchByIds(
+  ids: string[]
+): Promise<Record<string, VndbHydrationEntry>> {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => /^v\d+$/i.test(id))));
+  if (uniqueIds.length === 0) return {};
+
+  const filters =
+    uniqueIds.length === 1
+      ? ['id', '=', uniqueIds[0]]
+      : ['or', ...uniqueIds.map((id) => ['id', '=', id])];
+
+  const response = await fetch(VNDB_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      filters,
+      fields: 'id,rating,votecount,image.url,extlinks.url,extlinks.name,extlinks.id',
+      results: Math.min(uniqueIds.length, 25),
+    }),
+  });
+
+  if (!response.ok) return {};
+  const data = (await response.json()) as VndbResponse;
+  const map: Record<string, VndbHydrationEntry> = {};
+
+  for (const item of data.results ?? []) {
+    map[item.id] = {
+      vndbId: item.id,
+      coverUrl: item.image?.url,
+      vndbRating: typeof item.rating === 'number' ? Math.round(item.rating) / 10 : undefined,
+      vndbVotes: item.votecount ?? undefined,
+      erogamescapeId: extractEgsIdFromExtlinks(item.extlinks),
+    };
+  }
+  return map;
 }

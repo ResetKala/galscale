@@ -1,8 +1,24 @@
-import { SAMPLE_RECORDS } from '../data/sampleWorks';
+import { TOP10_PRESET_RECORDS } from '../data/top10Works';
 import type { RatedWorkRecord } from '../types/rating';
 
-const STORAGE_KEY = 'galscale:records:v2';
-const SEEDED_KEY = 'galscale:seeded:v2';
+export const STORAGE_KEY = 'galscale:records:v3';
+export const SEEDED_KEY = 'galscale:seeded:v3';
+const LEGACY_V2_KEY = 'galscale:records:v2';
+
+function migrateUserRecordsFromV2(): RatedWorkRecord[] {
+  try {
+    const raw = localStorage.getItem(LEGACY_V2_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as RatedWorkRecord[];
+    if (!Array.isArray(parsed)) return [];
+    // Preserve only real user-added/rated records (exclude old sample-* mock entries)
+    return parsed.filter(
+      (item) => item && item.work?.id && !item.work.id.startsWith('sample-')
+    );
+  } catch {
+    return [];
+  }
+}
 
 export function loadRecords(): RatedWorkRecord[] {
   try {
@@ -13,12 +29,24 @@ export function loadRecords(): RatedWorkRecord[] {
         return parsed;
       }
     }
+
     const alreadySeeded = localStorage.getItem(SEEDED_KEY);
     if (!alreadySeeded) {
+      const userRecords = migrateUserRecordsFromV2();
+      const seenVndb = new Set(
+        userRecords.map((r) => r.work.externalIds.vndbId).filter(Boolean)
+      );
+      const merged = [
+        ...userRecords,
+        ...TOP10_PRESET_RECORDS.filter(
+          (preset) => !preset.work.externalIds.vndbId || !seenVndb.has(preset.work.externalIds.vndbId)
+        ),
+      ];
       localStorage.setItem(SEEDED_KEY, '1');
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_RECORDS));
-      return SAMPLE_RECORDS;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      return merged;
     }
+
     return [];
   } catch {
     return [];
@@ -36,7 +64,7 @@ export function saveRecords(records: RatedWorkRecord[]): void {
 
 export interface BackupPayload {
   app: 'galscale';
-  schemaVersion: 2;
+  schemaVersion: 3;
   exportedAt: string;
   records: RatedWorkRecord[];
 }
@@ -44,7 +72,7 @@ export interface BackupPayload {
 export function exportRecordsToJson(records: RatedWorkRecord[]): string {
   const payload: BackupPayload = {
     app: 'galscale',
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     records,
   };

@@ -2,28 +2,37 @@
 
 @layer base {
   :root {
-    --paper: #f6f4ef;
-    --surface: #ffffff;
-    --surface-muted: #efece5;
-    --ink: #1c212b;
-    --ink-muted: #5b6475;
-    --accent: #d94e3b;
-    --accent-soft: #fdebe8;
-    --indigo: #334680;
-    --border: #e3dfd6;
+    --bg-canvas: #f3f5f8;
+    --bg-panel: #ffffff;
+    --bg-subtle: #f8f9fc;
+    --ink-primary: #1c2434;
+    --ink-secondary: #536078;
+    --ink-muted: #8490a6;
+    --sakura: #e04868;
+    --sakura-dark: #c43252;
+    --sakura-soft: #fdf0f3;
+    --navy: #192236;
+    --cobalt: #2f66b0;
+    --line: #dfe4ec;
+    --line-strong: #c8d1df;
   }
 
   body {
     font-family:
-      "Noto Sans SC",
+      "Hiragino Sans",
+      "Hiragino Kaku Gothic ProN",
+      "Noto Sans CJK SC",
       "PingFang SC",
-      "Hiragino Sans GB",
       "Microsoft YaHei",
+      "Yu Gothic UI",
       system-ui,
       -apple-system,
       sans-serif;
-    background-color: var(--paper);
-    color: var(--ink);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    /* Subtle ACG editorial micro-grid */
+    background-image: radial-gradient(#d5dce7 0.75px, transparent 0.75px);
+    background-size: 20px 20px;
   }
 }
 
@@ -31,40 +40,55 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom precision range slider */
+.font-score {
+  font-family:
+    "DIN Alternate",
+    "Bahnschrift",
+    "Segoe UI",
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Editorial sharp-corner panel */
+.acg-panel {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Precision compact range slider for personal weights */
 input[type="range"].scale-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: #e5e1d8;
+  height: 4px;
+  border-radius: 2px;
+  background: #dce2ec;
   outline: none;
 }
 
 input[type="range"].scale-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  background: #1c212b;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 1px 4px rgba(28, 33, 43, 0.25);
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #192236;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(25, 34, 54, 0.3);
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.12s ease;
 }
 
 input[type="range"].scale-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-  background: #d94e3b;
+  background: #e04868;
 }
 
 input[type="range"].scale-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  background: #1c212b;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 1px 4px rgba(28, 33, 43, 0.25);
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: #192236;
+  border: 2px solid #ffffff;
   cursor: pointer;
 }

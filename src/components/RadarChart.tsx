@@ -1,5 +1,6 @@
 import React from 'react';
 import { ACTIVE_TEMPLATE } from '../engine/scoring';
+import { useI18n } from '../i18n';
 
 export interface RadarAxis {
   id: string;
@@ -13,19 +14,22 @@ interface RadarChartProps {
   primaryLabel?: string;
   compareLabel?: string;
   size?: number;
+  compact?: boolean;
 }
 
 export const RadarChart: React.FC<RadarChartProps> = ({
   axes,
-  primaryLabel = '标准分',
+  primaryLabel,
   compareLabel,
-  size = 320,
+  size = 300,
+  compact = false,
 }) => {
+  const { t } = useI18n();
   const count = axes.length;
   if (count < 3) {
     return (
-      <div className="flex h-64 items-center justify-center text-sm text-[#5b6475]">
-        至少需要 3 个有效维度才可绘制雷达图
+      <div className="flex h-48 items-center justify-center text-xs text-[#8490a6]">
+        {t.radarMinAxes}
       </div>
     );
   }
@@ -62,32 +66,29 @@ export const RadarChart: React.FC<RadarChartProps> = ({
     <div className="flex flex-col items-center">
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="w-full max-w-[340px] select-none overflow-visible"
+        className={`w-full select-none overflow-visible ${compact ? 'max-w-[260px]' : 'max-w-[320px]'}`}
         role="img"
-        aria-label="多维评分雷达图"
+        aria-label={t.radarHeading}
       >
-        {/* Concentric grid polygons */}
         {[2, 4, 6, 8, 10].map((level) => (
           <polygon
             key={level}
             points={ringPoints(level)}
             fill="none"
-            stroke="#e2ddd2"
-            strokeWidth={level === 10 ? 1.4 : 0.9}
+            stroke="#d5dce7"
+            strokeWidth={level === 10 ? 1.3 : 0.85}
           />
         ))}
 
-        {/* Commercial pass line highlight (6.8) */}
         <polygon
           points={ringPoints(passLine)}
           fill="none"
-          stroke="#2563eb"
-          strokeOpacity={0.4}
-          strokeDasharray="4 3"
+          stroke="#2f66b0"
+          strokeOpacity={0.45}
+          strokeDasharray="3 3"
           strokeWidth={1.1}
         />
 
-        {/* Axis lines */}
         {axes.map((axis, idx) => {
           const a = angleFor(idx);
           const x2 = cx + radius * Math.cos(a);
@@ -99,47 +100,50 @@ export const RadarChart: React.FC<RadarChartProps> = ({
               y1={cy}
               x2={x2}
               y2={y2}
-              stroke="#e6e2d9"
+              stroke="#dfe4ec"
               strokeWidth={1}
             />
           );
         })}
 
-        {/* Scale numbers on top axis */}
         <text
-          x={cx + 5}
-          y={cy - (radius * passLine) / 10 + 4}
-          fontSize="9"
-          fill="#2563eb"
-          opacity={0.85}
+          x={cx + 4}
+          y={cy - (radius * passLine) / 10 + 3}
+          fontSize="8.5"
+          fill="#2f66b0"
+          opacity={0.9}
+          className="font-score"
         >
           {passLine.toFixed(1)}
         </text>
-        <text x={cx + 5} y={cy - radius + 4} fontSize="9.5" fill="#8b92a1" opacity={0.85}>
+        <text
+          x={cx + 4}
+          y={cy - radius + 4}
+          fontSize="9"
+          fill="#8490a6"
+          className="font-score"
+        >
           10
         </text>
 
-        {/* Compare polygon (optional) */}
         {hasCompare && (
           <polygon
             points={polygonPoints(axes.map((a) => a.compareValue))}
-            fill="rgba(51, 70, 128, 0.16)"
-            stroke="#334680"
-            strokeWidth={2}
+            fill="rgba(47, 102, 176, 0.16)"
+            stroke="#2f66b0"
+            strokeWidth={1.8}
             strokeLinejoin="round"
           />
         )}
 
-        {/* Primary polygon */}
         <polygon
           points={polygonPoints(axes.map((a) => a.value))}
-          fill="rgba(217, 78, 59, 0.22)"
-          stroke="#d94e3b"
-          strokeWidth={2.2}
+          fill="rgba(224, 72, 104, 0.2)"
+          stroke="#e04868"
+          strokeWidth={2}
           strokeLinejoin="round"
         />
 
-        {/* Data dots */}
         {axes.map((axis, idx) => {
           const a = angleFor(idx);
           const r1 = (radius * Math.max(0, Math.min(10, axis.value ?? 0))) / 10;
@@ -157,8 +161,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({
                 <circle
                   cx={cx + r2 * Math.cos(a)}
                   cy={cy + r2 * Math.sin(a)}
-                  r={3.2}
-                  fill="#334680"
+                  r={3}
+                  fill="#2f66b0"
                   stroke="#ffffff"
                   strokeWidth={1.2}
                 />
@@ -166,19 +170,18 @@ export const RadarChart: React.FC<RadarChartProps> = ({
               <circle
                 cx={x1}
                 cy={y1}
-                r={3.8}
-                fill={axis.value !== null && axis.value < lowThreshold ? '#dc2626' : '#d94e3b'}
+                r={3.4}
+                fill={axis.value !== null && axis.value < lowThreshold ? '#c82348' : '#e04868'}
                 stroke="#ffffff"
-                strokeWidth={1.5}
+                strokeWidth={1.4}
               />
             </g>
           );
         })}
 
-        {/* Axis Labels */}
         {axes.map((axis, idx) => {
           const a = angleFor(idx);
-          const labelR = radius + 28;
+          const labelR = radius + 25;
           const lx = cx + labelR * Math.cos(a);
           const ly = cy + labelR * Math.sin(a);
           const scoreStr = axis.value !== null ? axis.value.toFixed(1) : '--';
@@ -187,24 +190,24 @@ export const RadarChart: React.FC<RadarChartProps> = ({
             <g key={`label-${axis.id}`}>
               <text
                 x={lx}
-                y={ly - 4}
+                y={ly - 5}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fontSize="12"
+                fontSize="11"
                 fontWeight="600"
-                fill="#1c212b"
+                fill="#1c2434"
               >
                 {axis.label}
               </text>
               <text
                 x={lx}
-                y={ly + 11}
+                y={ly + 9}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 fontSize="10.5"
                 fontWeight="700"
-                fill={axis.value !== null && axis.value < lowThreshold ? '#dc2626' : '#5b6475'}
-                className="tabular-nums"
+                fill={axis.value !== null && axis.value < lowThreshold ? '#c82348' : '#536078'}
+                className="font-score"
               >
                 {hasCompare && axis.compareValue !== undefined
                   ? `${scoreStr} / ${axis.compareValue !== null ? axis.compareValue.toFixed(1) : '--'}`
@@ -215,21 +218,22 @@ export const RadarChart: React.FC<RadarChartProps> = ({
         })}
       </svg>
 
-      {/* Legend */}
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs text-[#5b6475]">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#d94e3b]" />
-          {primaryLabel}
-        </span>
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-3 text-[11px] text-[#536078]">
+        {primaryLabel && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-xs bg-[#e04868]" />
+            {primaryLabel}
+          </span>
+        )}
         {hasCompare && compareLabel && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#334680]" />
+            <span className="h-2 w-2 rounded-xs bg-[#2f66b0]" />
             {compareLabel}
           </span>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-0 w-3 border-t border-dashed border-[#2563eb]" />
-          {passLine.toFixed(1)} 商业及格线
+          <span className="h-0 w-3 border-t border-dashed border-[#2f66b0]" />
+          {passLine.toFixed(1)} {t.radarPassLine}
         </span>
       </div>
     </div>

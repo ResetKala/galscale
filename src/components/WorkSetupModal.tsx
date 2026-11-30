@@ -44,9 +44,9 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [results, setResults] = useState<SearchCandidate[]>([]);
 
-  // Form fields for configure step
   const [title, setTitle] = useState(initialWork?.title ?? '');
   const [originalTitle, setOriginalTitle] = useState(initialWork?.originalTitle ?? '');
+  const [localizedTitles, setLocalizedTitles] = useState(initialWork?.localizedTitles);
   const [developer, setDeveloper] = useState(initialWork?.developer ?? '');
   const [released, setReleased] = useState(initialWork?.released ?? '');
   const [coverUrl, setCoverUrl] = useState(initialWork?.coverUrl ?? '');
@@ -85,11 +85,12 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
       if (sourceTab === 'vndb') {
         const list = await searchVndb(trimmed);
         setResults(list);
-        if (list.length === 0) setNotice('VNDB 未找到匹配作品，可尝试日文/英文原名或切换 Bangumi 搜索。');
+        if (list.length === 0)
+          setNotice('VNDB 未找到匹配条目，可尝试日文/英文原名或切换 Bangumi 搜索。');
       } else if (sourceTab === 'bangumi') {
         const list = await searchBangumi(trimmed);
         setResults(list);
-        if (list.length === 0) setNotice('Bangumi 未找到匹配游戏条目，可尝试切换 VNDB 或手动建档。');
+        if (list.length === 0) setNotice('Bangumi 未找到匹配条目，可尝试切换 VNDB 或手动建档。');
       } else {
         const res = await searchErogameScape(trimmed);
         setResults(res.candidates);
@@ -105,6 +106,7 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
   const applyCandidate = (item: SearchCandidate) => {
     setTitle(item.title);
     setOriginalTitle(item.originalTitle ?? '');
+    setLocalizedTitles(item.localizedTitles);
     setDeveloper(item.developer ?? '');
     setReleased(item.released ?? '');
     setCoverUrl(item.coverUrl ?? '');
@@ -140,6 +142,7 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
       id: initialWork?.id ?? `work-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title: title.trim(),
       originalTitle: originalTitle.trim() || undefined,
+      localizedTitles,
       aliases,
       developer: developer.trim() || undefined,
       released: released.trim() || undefined,
@@ -168,55 +171,55 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c212b]/55 p-3 backdrop-blur-[2px] sm:p-6">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#e3dfd6] bg-[#f6f4ef] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#192236]/60 p-3 backdrop-blur-[2px] sm:p-6">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[6px] border border-[#111827] bg-[#f3f5f8] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#e3dfd6] bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#111827] bg-[#192236] px-5 py-3.5 text-white">
           <div className="flex items-center gap-2.5">
             {step === 'configure' && !isEditing && (
               <button
                 type="button"
                 onClick={() => setStep('search')}
-                className="rounded-lg p-1.5 text-[#5b6475] transition hover:bg-[#efece5] hover:text-[#1c212b]"
-                title="返回搜索"
+                className="rounded p-1 text-white/70 transition hover:bg-white/10 hover:text-white"
+                title="返回检索"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
             <div>
-              <h2 className="text-base font-bold text-[#1c212b]">
+              <h2 className="text-sm font-bold">
                 {isEditing
-                  ? '编辑作品信息与事实开关'
+                  ? '编辑作品资料与事实开关'
                   : step === 'search'
-                    ? '新建评分 · 检索或建档作品'
-                    : '确认作品信息与事实开关'}
+                    ? '录入作品 · 检索数据库或手动建档'
+                    : '确认作品资料与事实开关'}
               </h2>
-              <p className="text-xs text-[#5b6475]">
+              <p className="text-[11px] text-white/65">
                 {step === 'search'
-                  ? '直连 VNDB / Bangumi 检索，或通过批评空间链接与手动表单快速建档'
-                  : '确认客观事实开关后，系统将自动生成专属动态评分表'}
+                  ? '直连 VNDB / Bangumi 检索条目，支持批评空间链接解析与手动录入'
+                  : '确认作品客观属性开关后，自动生成对应的 GalScale 评测表'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#5b6475] transition hover:bg-[#efece5] hover:text-[#1c212b]"
+            className="rounded p-1 text-white/70 transition hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {step === 'search' ? (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {/* Source Tabs */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-xl border border-[#e3dfd6] bg-white p-1">
+                <div className="inline-flex rounded border border-[#dfe4ec] bg-white p-0.5">
                   {(
                     [
-                      { id: 'vndb', label: 'VNDB（推荐·智能预填开关）' },
+                      { id: 'vndb', label: 'VNDB（智能预填开关）' },
                       { id: 'bangumi', label: 'Bangumi（中文检索）' },
                       { id: 'erogamescape', label: '批评空间（链接/代理）' },
                     ] as const
@@ -230,10 +233,10 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                         setNotice(null);
                         setResults([]);
                       }}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      className={`rounded-[3px] px-3 py-1 text-xs font-semibold transition ${
                         sourceTab === tab.id
-                          ? 'bg-[#1c212b] text-white'
-                          : 'text-[#5b6475] hover:text-[#1c212b]'
+                          ? 'bg-[#192236] text-white'
+                          : 'text-[#536078] hover:text-[#1c2434]'
                       }`}
                     >
                       {tab.label}
@@ -247,51 +250,55 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                     setSource('manual');
                     setStep('configure');
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4cfc3] bg-white px-3 py-1.5 text-xs font-semibold text-[#1c212b] transition hover:border-[#1c212b]"
+                  className="inline-flex items-center gap-1.5 rounded border border-[#c8d1df] bg-white px-3 py-1.5 text-xs font-semibold text-[#1c2434] transition hover:border-[#192236]"
                 >
                   <PenLine className="h-3.5 w-3.5" />
-                  跳过搜索，直接手动建档
+                  跳过搜索，手动录入
                 </button>
               </div>
 
               {/* Search Bar */}
               <form onSubmit={handleSearch} className="flex gap-2">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8b92a1]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#8490a6]" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={
                       sourceTab === 'vndb'
-                        ? '输入中/日/英文名，或粘贴 VNDB ID / 链接（如 v7771、白色相簿2）'
+                        ? '输入中/日/英文名，或粘贴 VNDB ID / 链接（如 v7771）'
                         : sourceTab === 'bangumi'
-                          ? '输入中文作品名，或粘贴 bgm.tv/subject/... 链接'
+                          ? '输入中文名，或粘贴 bgm.tv/subject/... 链接'
                           : '粘贴批评空间链接（game.php?game=15106）或输入关键词'
                     }
-                    className="w-full rounded-xl border border-[#d8d3c8] bg-white py-2.5 pr-4 pl-10 text-sm text-[#1c212b] outline-none transition focus:border-[#1c212b]"
+                    className="w-full rounded border border-[#c8d1df] bg-white py-2 pr-3 pl-9 text-xs text-[#1c2434] outline-none transition focus:border-[#192236]"
                     autoFocus
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={loading || !query.trim()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#d94e3b] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#c2402e] disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded bg-[#e04868] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#c43252] disabled:opacity-50"
                 >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                  {loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
                   检索
                 </button>
               </form>
 
               {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                <div className="flex items-start gap-2 rounded border border-[#f2cbd4] bg-[#fdf0f3] px-3 py-2 text-xs text-[#c82348]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               {notice && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d8dfef] bg-[#eef2fa] px-3.5 py-2.5 text-xs text-[#334680]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#cbd9ee] bg-[#eef3fa] px-3 py-2 text-xs text-[#2f66b0]">
                   <span>{notice}</span>
                   {sourceTab === 'erogamescape' && query.trim() && (
                     <a
@@ -309,52 +316,50 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
 
               {/* Search Results */}
               {results.length > 0 && (
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {results.map((item) => (
                     <div
                       key={item.key}
-                      className="flex flex-col gap-3 rounded-xl border border-[#e3dfd6] bg-white p-3.5 transition hover:border-[#1c212b] sm:flex-row sm:items-center"
+                      className="acg-panel flex flex-col gap-3 p-3 transition hover:border-[#192236] sm:flex-row sm:items-center"
                     >
                       {item.coverUrl ? (
                         <img
                           src={item.coverUrl}
                           alt={item.title}
-                          className="h-24 w-18 shrink-0 rounded-lg border border-[#efece5] object-cover"
+                          className="h-22 w-16 shrink-0 rounded-[4px] border border-[#dfe4ec] object-cover"
                           loading="lazy"
                         />
                       ) : (
-                        <div className="flex h-24 w-18 shrink-0 items-center justify-center rounded-lg bg-[#efece5] text-xs font-bold text-[#8b92a1]">
+                        <div className="flex h-22 w-16 shrink-0 items-center justify-center rounded-[4px] bg-[#192236] font-score text-[10px] font-bold text-white/60">
                           NO IMG
                         </div>
                       )}
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-bold text-[#1c212b]">
-                            {item.title}
-                          </h3>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="truncate text-sm font-bold text-[#1c2434]">{item.title}</h3>
                           {item.externalScores?.vndbRating && (
-                            <span className="rounded bg-[#eef2fa] px-1.5 py-0.5 text-[11px] font-semibold text-[#334680] tabular-nums">
+                            <span className="rounded bg-[#eef3fa] px-1.5 py-0.5 font-score text-[10px] font-bold text-[#2f66b0]">
                               VNDB {item.externalScores.vndbRating.toFixed(1)}
                             </span>
                           )}
                           {item.externalScores?.bangumiRating && (
-                            <span className="rounded bg-[#fdebe8] px-1.5 py-0.5 text-[11px] font-semibold text-[#d94e3b] tabular-nums">
+                            <span className="rounded bg-[#fdf0f3] px-1.5 py-0.5 font-score text-[10px] font-bold text-[#e04868]">
                               BGM {item.externalScores.bangumiRating.toFixed(1)}
                             </span>
                           )}
                           {item.externalIds.erogamescapeId && (
-                            <span className="rounded bg-[#efece5] px-1.5 py-0.5 text-[11px] font-medium text-[#5b6475]">
-                              已关联批评空间 #{item.externalIds.erogamescapeId}
+                            <span className="rounded border border-[#dfe4ec] bg-[#f8f9fc] px-1.5 py-0.5 font-score text-[10px] text-[#536078]">
+                              ES #{item.externalIds.erogamescapeId}
                             </span>
                           )}
                         </div>
                         {item.originalTitle && (
-                          <div className="mt-0.5 truncate text-xs text-[#5b6475]">
+                          <div className="mt-0.5 truncate text-[11px] text-[#536078]">
                             {item.originalTitle}
                           </div>
                         )}
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#737c8c]">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#8490a6]">
                           {item.developer && <span>社团：{item.developer}</span>}
                           {item.released && <span>发售：{item.released}</span>}
                         </div>
@@ -363,7 +368,7 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                             {item.tags.slice(0, 5).map((tag) => (
                               <span
                                 key={tag}
-                                className="rounded bg-[#f6f4ef] px-1.5 py-0.5 text-[11px] text-[#5b6475]"
+                                className="rounded-[3px] border border-[#edf0f5] bg-[#f8f9fc] px-1.5 py-0.5 text-[10px] text-[#536078]"
                               >
                                 {tag}
                               </span>
@@ -375,10 +380,10 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                       <button
                         type="button"
                         onClick={() => applyCandidate(item)}
-                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#1c212b] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#d94e3b]"
+                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded bg-[#192236] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#e04868]"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
-                        选用此作品
+                        选用此条目
                       </button>
                     </div>
                   ))}
@@ -386,25 +391,27 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
               )}
 
               {!loading && results.length === 0 && !error && !notice && (
-                <div className="rounded-2xl border border-dashed border-[#d8d3c8] bg-white/70 px-6 py-10 text-center">
-                  <Database className="mx-auto h-8 w-8 text-[#a39d90]" />
-                  <p className="mt-2.5 text-sm font-semibold text-[#1c212b]">
-                    输入 Galgame 名称开始检索
+                <div className="acg-panel border-dashed px-6 py-10 text-center">
+                  <Database className="mx-auto h-7 w-7 text-[#8490a6]" />
+                  <p className="mt-2 text-xs font-bold text-[#1c2434]">
+                    输入 Galgame 标题或条目 ID 开始检索
                   </p>
-                  <p className="mt-1 text-xs text-[#5b6475]">
-                    VNDB 支持自动推断全年龄/玩法/多线等事实开关并关联批评空间外链；Bangumi 适合直接搜中文名。
+                  <p className="mt-1 text-[11px] text-[#536078]">
+                    VNDB 支持自动推断全年龄/玩法/多线开关并关联批评空间 ID；Bangumi 适合中文名搜索。
                   </p>
                 </div>
               )}
             </div>
           ) : (
-            <form id="work-setup-form" onSubmit={handleConfirm} className="space-y-5">
+            <form id="work-setup-form" onSubmit={handleConfirm} className="space-y-4">
               {/* Basic Metadata */}
-              <div className="rounded-2xl border border-[#e3dfd6] bg-white p-4">
-                <h3 className="mb-3 text-sm font-bold text-[#1c212b]">1. 作品基础信息</h3>
+              <div className="acg-panel p-4">
+                <h3 className="mb-3 text-xs font-bold tracking-wider text-[#536078] uppercase">
+                  1. 作品基础信息
+                </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold text-[#5b6475]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#536078]">
                       作品名称 *
                     </label>
                     <input
@@ -412,95 +419,95 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                       required
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="例如：白色相簿2 / 装甲恶鬼村正"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-3 py-2 text-sm outline-none focus:border-[#1c212b]"
+                      placeholder="例如：WHITE ALBUM2 / 装甲悪鬼村正"
+                      className="w-full rounded border border-[#c8d1df] px-3 py-1.5 text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5b6475]">
-                      原名（日/英）
+                    <label className="mb-1 block text-[11px] font-semibold text-[#536078]">
+                      原名 / 译名
                     </label>
                     <input
                       type="text"
                       value={originalTitle}
                       onChange={(e) => setOriginalTitle(e.target.value)}
                       placeholder="可选"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-3 py-2 text-sm outline-none focus:border-[#1c212b]"
+                      className="w-full rounded border border-[#c8d1df] px-3 py-1.5 text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5b6475]">
-                      开发商 / 社团
+                    <label className="mb-1 block text-[11px] font-semibold text-[#536078]">
+                      社团 / 品牌
                     </label>
                     <input
                       type="text"
                       value={developer}
                       onChange={(e) => setDeveloper(e.target.value)}
                       placeholder="例如：Nitroplus / Key"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-3 py-2 text-sm outline-none focus:border-[#1c212b]"
+                      className="w-full rounded border border-[#c8d1df] px-3 py-1.5 text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5b6475]">
-                      发售日期
+                    <label className="mb-1 block text-[11px] font-semibold text-[#536078]">
+                      发售日
                     </label>
                     <input
                       type="text"
                       value={released}
                       onChange={(e) => setReleased(e.target.value)}
                       placeholder="YYYY-MM-DD"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-3 py-2 text-sm outline-none focus:border-[#1c212b]"
+                      className="w-full rounded border border-[#c8d1df] px-3 py-1.5 text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5b6475]">
-                      封面图 URL（可选）
+                    <label className="mb-1 block text-[11px] font-semibold text-[#536078]">
+                      封面 URL（可选）
                     </label>
                     <input
                       type="url"
                       value={coverUrl}
                       onChange={(e) => setCoverUrl(e.target.value)}
                       placeholder="https://..."
-                      className="w-full rounded-lg border border-[#d8d3c8] px-3 py-2 text-sm outline-none focus:border-[#1c212b]"
+                      className="w-full rounded border border-[#c8d1df] px-3 py-1.5 text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                 </div>
 
                 {/* External IDs */}
-                <div className="mt-3 grid gap-3 border-t border-[#efece5] pt-3 sm:grid-cols-4">
+                <div className="mt-3 grid gap-2.5 border-t border-[#edf0f5] pt-3 sm:grid-cols-4">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#5b6475]">
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[#536078]">
                       VNDB ID
                     </label>
                     <input
                       type="text"
                       value={vndbId}
                       onChange={(e) => setVndbId(e.target.value)}
-                      placeholder="如 v7771"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-2.5 py-1.5 text-xs outline-none focus:border-[#1c212b]"
+                      placeholder="v7771"
+                      className="w-full rounded border border-[#c8d1df] px-2 py-1 font-score text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#5b6475]">
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[#536078]">
                       Bangumi ID
                     </label>
                     <input
                       type="text"
                       value={bangumiId}
                       onChange={(e) => setBangumiId(e.target.value)}
-                      placeholder="如 22290"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-2.5 py-1.5 text-xs outline-none focus:border-[#1c212b]"
+                      placeholder="22290"
+                      className="w-full rounded border border-[#c8d1df] px-2 py-1 font-score text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#5b6475]">
+                    <label className="mb-1 flex items-center justify-between text-[10.5px] font-semibold text-[#536078]">
                       <span>批评空间 ID</span>
                       {erogamescapeId && /^\d+$/.test(erogamescapeId) && (
                         <a
                           href={buildErogameScapeUrl(Number(erogamescapeId))}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[#334680] hover:underline"
+                          className="text-[#2f66b0] hover:underline"
                         >
                           查看
                         </a>
@@ -510,13 +517,13 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                       type="text"
                       value={erogamescapeId}
                       onChange={(e) => setErogamescapeId(e.target.value)}
-                      placeholder="如 15106"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-2.5 py-1.5 text-xs outline-none focus:border-[#1c212b]"
+                      placeholder="15106"
+                      className="w-full rounded border border-[#c8d1df] px-2 py-1 font-score text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#5b6475]">
-                      批评空间中央值（选填）
+                    <label className="mb-1 block text-[10.5px] font-semibold text-[#536078]">
+                      批评空间中央值
                     </label>
                     <input
                       type="number"
@@ -525,15 +532,17 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                       value={egsMedian}
                       onChange={(e) => setEgsMedian(e.target.value)}
                       placeholder="0–100"
-                      className="w-full rounded-lg border border-[#d8d3c8] px-2.5 py-1.5 text-xs outline-none focus:border-[#1c212b]"
+                      className="w-full rounded border border-[#c8d1df] px-2 py-1 font-score text-xs outline-none focus:border-[#192236]"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Fact Flags */}
-              <div className="rounded-2xl border border-[#e3dfd6] bg-white p-4">
-                <h3 className="mb-3 text-sm font-bold text-[#1c212b]">2. 作品级事实开关</h3>
+              <div className="acg-panel p-4">
+                <h3 className="mb-3 text-xs font-bold tracking-wider text-[#536078] uppercase">
+                  2. 作品事实开关
+                </h3>
                 <FlagEditor flags={flags} hints={flagHints} onChange={setFlags} />
               </div>
             </form>
@@ -542,11 +551,11 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
 
         {/* Footer */}
         {step === 'configure' && (
-          <div className="flex items-center justify-end gap-2.5 border-t border-[#e3dfd6] bg-white px-5 py-3.5">
+          <div className="flex items-center justify-end gap-2 border-t border-[#dfe4ec] bg-white px-5 py-3">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[#d8d3c8] px-4 py-2 text-sm font-semibold text-[#5b6475] transition hover:bg-[#f6f4ef]"
+              className="rounded border border-[#dfe4ec] px-3.5 py-1.5 text-xs font-semibold text-[#536078] transition hover:border-[#192236]"
             >
               取消
             </button>
@@ -554,10 +563,10 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
               type="submit"
               form="work-setup-form"
               disabled={!title.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#d94e3b] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#c2402e] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded bg-[#e04868] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#c43252] disabled:opacity-50"
             >
-              <Check className="h-4 w-4" />
-              {isEditing ? '保存并按新开关重算' : '生成评分表并开始打分'}
+              <Check className="h-3.5 w-3.5" />
+              {isEditing ? '保存并重算' : '生成评测表'}
             </button>
           </div>
         )}

@@ -16,27 +16,27 @@ const BOOL_FLAGS: Array<{
   {
     key: 'voice',
     question: '主要剧情有语音吗？',
-    effect: '激活 D3 声优配音表现（CV）',
+    effect: '激活 D3 配音演出（CV）',
   },
   {
     key: 'songs',
     question: '有 OP、ED 或插曲吗？',
-    effect: '激活 D2 OP / ED 与插入歌',
+    effect: '激活 D2 主题曲与插入歌',
   },
   {
     key: 'multiRoute',
     question: '有多个独立攻略线路吗？',
-    effect: '激活 B4 多线质量均衡度',
+    effect: '激活 B4 路线均衡度',
   },
   {
     key: 'extras',
-    question: '有后日谈、番外、小游戏或画廊吗？',
-    effect: '激活 F3 通关后与额外内容',
+    question: '有后日谈、番外或鉴赏室吗？',
+    effect: '激活 F3 鉴赏与额外内容',
   },
   {
     key: 'adult',
     question: '含成人场景（R18）吗？',
-    effect: '激活 S 成人场景 / 实用性模块（权重 8）',
+    effect: '激活 S 实用性 / H场景（权重 8）',
   },
 ];
 
@@ -48,7 +48,7 @@ const GAMEPLAY_OPTIONS: Array<{
 }> = [
   {
     value: 'none',
-    label: '无玩法 (none)',
+    label: '纯阅读 AVG (none)',
     weightText: '关闭 H 模块',
     rule: '除选项外没有任何需要操作的系统',
   },
@@ -73,16 +73,14 @@ export const FlagEditor: React.FC<FlagEditorProps> = ({ flags, hints, onChange }
     (flags.adult ? 8 : 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e3dfd6] bg-[#faf8f4] px-3.5 py-2.5 text-xs text-[#5b6475]">
-        <span>事实开关仅描述作品客观属性；六大核心维固定合计 100 权重，条件模块开启后自动归一化。</span>
-        <span className="font-semibold text-[#1c212b] tabular-nums">
-          当前激活总权重：{totalWeight}
-        </span>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-3 py-2 text-xs text-[#536078]">
+        <span>事实开关决定适用的评价维度；六大核心维固定合计 100 权重。</span>
+        <span className="font-score font-bold text-[#1c2434]">当前总权重：{totalWeight}</span>
       </div>
 
       {/* Boolean flags */}
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         {BOOL_FLAGS.map((item) => {
           const checked = flags[item.key];
           const hint = hints?.[item.key];
@@ -91,27 +89,25 @@ export const FlagEditor: React.FC<FlagEditorProps> = ({ flags, hints, onChange }
               key={item.key}
               type="button"
               onClick={() => onChange({ ...flags, [item.key]: !checked })}
-              className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition ${
+              className={`flex flex-col items-start gap-1 rounded border p-2.5 text-left transition ${
                 checked
-                  ? 'border-[#1c212b] bg-white shadow-xs'
-                  : 'border-[#e3dfd6] bg-[#f8f6f1] text-[#5b6475] hover:border-[#c9c3b6]'
+                  ? 'border-[#192236] bg-white'
+                  : 'border-[#dfe4ec] bg-[#f8f9fc] text-[#536078] hover:border-[#c8d1df]'
               }`}
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-[#1c212b]">{item.question}</span>
+                <span className="text-xs font-bold text-[#1c2434]">{item.question}</span>
                 <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    checked
-                      ? 'bg-[#1c212b] text-white'
-                      : 'bg-[#e7e3da] text-[#5b6475]'
+                  className={`shrink-0 rounded-[3px] px-2 py-0.5 text-[11px] font-bold ${
+                    checked ? 'bg-[#192236] text-white' : 'bg-[#e3e8f0] text-[#536078]'
                   }`}
                 >
                   {checked ? '是' : '否'}
                 </span>
               </div>
-              <span className="text-xs text-[#5b6475]">{item.effect}</span>
+              <span className="text-[11px] text-[#536078]">{item.effect}</span>
               {hint && (
-                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[#334680]">
+                <span className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] text-[#2f66b0]">
                   <Sparkles className="h-3 w-3 shrink-0" />
                   {hint}
                 </span>
@@ -122,14 +118,16 @@ export const FlagEditor: React.FC<FlagEditorProps> = ({ flags, hints, onChange }
       </div>
 
       {/* Gameplay tri-state */}
-      <div className="rounded-xl border border-[#e3dfd6] bg-white p-3.5">
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded border border-[#dfe4ec] bg-white p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-sm font-semibold text-[#1c212b]">玩法系统等级（gameplay）</div>
-            <div className="text-xs text-[#5b6475]">严格按下方判定规则选择，决定是否激活 H 玩法模块</div>
+            <div className="text-xs font-bold text-[#1c2434]">玩法系统等级（gameplay）</div>
+            <div className="text-[11px] text-[#536078]">
+              严格按下方规则判定，决定是否激活 H 玩法系统
+            </div>
           </div>
           {hints?.gameplay && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#eef1f8] px-2.5 py-0.5 text-[11px] font-medium text-[#334680]">
+            <span className="inline-flex items-center gap-1 rounded bg-[#eef3fa] px-2 py-0.5 text-[10.5px] font-medium text-[#2f66b0]">
               <Sparkles className="h-3 w-3" />
               {hints.gameplay}
             </span>
@@ -143,23 +141,21 @@ export const FlagEditor: React.FC<FlagEditorProps> = ({ flags, hints, onChange }
                 key={opt.value}
                 type="button"
                 onClick={() => onChange({ ...flags, gameplay: opt.value })}
-                className={`flex flex-col items-start rounded-lg border p-2.5 text-left transition ${
+                className={`flex flex-col items-start rounded border p-2.5 text-left transition ${
                   active
-                    ? 'border-[#d94e3b] bg-[#fdebe8]/60'
-                    : 'border-[#e3dfd6] bg-[#faf8f4] hover:border-[#c9c3b6]'
+                    ? 'border-[#e04868] bg-[#fdf0f3]'
+                    : 'border-[#dfe4ec] bg-[#f8f9fc] hover:border-[#c8d1df]'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-[#1c212b]">{opt.label}</span>
-                </div>
+                <span className="text-xs font-bold text-[#1c2434]">{opt.label}</span>
                 <span
-                  className={`mt-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                    active ? 'bg-[#d94e3b] text-white' : 'bg-[#e7e3da] text-[#5b6475]'
+                  className={`mt-1 rounded-[3px] px-1.5 py-0.5 font-score text-[10px] font-bold ${
+                    active ? 'bg-[#e04868] text-white' : 'bg-[#e3e8f0] text-[#536078]'
                   }`}
                 >
                   {opt.weightText}
                 </span>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[#5b6475]">{opt.rule}</p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#536078]">{opt.rule}</p>
               </button>
             );
           })}

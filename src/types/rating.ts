@@ -121,6 +121,11 @@ export interface WorkMeta {
   id: string;
   title: string;
   originalTitle?: string;
+  localizedTitles?: {
+    zh?: string;
+    ja?: string;
+    en?: string;
+  };
   aliases: string[];
   developer?: string;
   released?: string;
