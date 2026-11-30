@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --paper: #f6f4ef;
+    --surface: #ffffff;
+    --surface-muted: #efece5;
+    --ink: #1c212b;
+    --ink-muted: #5b6475;
+    --accent: #d94e3b;
+    --accent-soft: #fdebe8;
+    --indigo: #334680;
+    --border: #e3dfd6;
+  }
+
+  body {
+    font-family:
+      "Noto Sans SC",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei",
+      system-ui,
+      -apple-system,
+      sans-serif;
+    background-color: var(--paper);
+    color: var(--ink);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom precision range slider */
+input[type="range"].scale-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e5e1d8;
+  outline: none;
+}
+
+input[type="range"].scale-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #1c212b;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(28, 33, 43, 0.25);
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type="range"].scale-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  background: #d94e3b;
+}
+
+input[type="range"].scale-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #1c212b;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(28, 33, 43, 0.25);
+  cursor: pointer;
+}
