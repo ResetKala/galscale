@@ -1,8 +1,11 @@
 /**
  * Optional Cloudflare Pages Function: read-only CORS bridge for ErogameScape (批评空间).
  *
- * - Ignored automatically when deployed to GitHub Pages (pure static).
- * - Automatically active at `/api/egs?q=...` when deployed to Cloudflare Pages.
+ * Queries ErogameScape's authoritative statistical columns:
+ * - median: 中央值 (Primary ranking metric, robust against extreme troll/fan votes)
+ * - average2: 截尾修正均值 (Upper/lower outliers trimmed)
+ * - stdev: 标准差 (Measures rating dispersion / controversy)
+ * - count2: 有效评价样本数
  */
 
 interface CfContext {
@@ -20,7 +23,7 @@ export const onRequestGet = async (context: CfContext): Promise<Response> => {
   }
 
   const safeQuery = q.replace(/'/g, "''").slice(0, 60);
-  const sql = `SELECT g.id, g.gamename, b.brandname, g.sellday, g.median, g.count2 FROM gamelist g LEFT JOIN brandlist b ON g.brandname = b.id WHERE g.gamename ILIKE '%${safeQuery}%' ORDER BY g.count2 DESC NULLS LAST LIMIT 10`;
+  const sql = `SELECT g.id, g.gamename, b.brandname, g.sellday, g.median, g.average2, g.stdev, g.count2 FROM gamelist g LEFT JOIN brandlist b ON g.brandname = b.id WHERE g.gamename ILIKE '%${safeQuery}%' ORDER BY g.count2 DESC NULLS LAST LIMIT 10`;
 
   const body = new URLSearchParams({ sql });
   const upstream = await fetch(
@@ -40,12 +43,24 @@ export const onRequestGet = async (context: CfContext): Promise<Response> => {
   }
 
   const html = await upstream.text();
-  const rows = [...html.matchAll(/<tr>\s*<td>(\d+)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<\/tr>/gi)];
+  const rows = [
+    ...html.matchAll(
+      /<tr>\s*<td>(\d+)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<\/tr>/gi
+    ),
+  ];
+
+  const clean = (s: string) => s.replace(/<[^>]+>/g, '').trim();
+  const toNum = (s: string) => {
+    const n = Number(clean(s));
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
 
   const results = rows.map((m) => {
     const id = Number(m[1]);
-    const clean = (s: string) => s.replace(/<[^>]+>/g, '').trim();
-    const medianNum = Number(clean(m[5]));
+    const median = toNum(m[5]);
+    const average2 = toNum(m[6]);
+    const stdev = toNum(m[7]);
+    const count2 = toNum(m[8]);
     return {
       key: `egs:${id}`,
       source: 'erogamescape',
@@ -54,9 +69,15 @@ export const onRequestGet = async (context: CfContext): Promise<Response> => {
       developer: clean(m[3]) || undefined,
       released: clean(m[4]) || undefined,
       externalIds: { erogamescapeId: id },
-      externalScores: Number.isFinite(medianNum) && medianNum > 0
-        ? { erogamescapeMedian: medianNum }
-        : undefined,
+      externalScores:
+        median || average2
+          ? {
+              erogamescapeMedian: median,
+              erogamescapeAverage2: average2,
+              erogamescapeStdev: stdev,
+              erogamescapeCount: count2,
+            }
+          : undefined,
     };
   });
 

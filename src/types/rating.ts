@@ -15,13 +15,6 @@ export interface WorkFlags {
   adult: boolean;
 }
 
-export interface RubricOption {
-  grade: RubricGrade;
-  score: number;
-  label: string;
-  criteria: string;
-}
-
 export interface FlagCondition {
   flag: keyof WorkFlags;
   equals?: boolean | GameplayLevel;
@@ -51,7 +44,7 @@ export interface CategoryTemplate {
   weight?: number;
   weightByFlag?: CategoryWeightByFlag;
   applicableIf?: FlagCondition;
-  /** Category average below lowScoreThreshold triggers cap = catScore + lowScoreCapOffset */
+  /** Category average below lowCategoryThreshold triggers cap = catScore + lowScoreCapOffset */
   lowScoreCapOffset: number;
   items: SubItemTemplate[];
 }
@@ -79,7 +72,7 @@ export interface ScoreTier {
   label: string;
   summary: string;
   color: string;
-  benchmarks: PlatformBenchmark;
+  benchmarks?: PlatformBenchmark;
 }
 
 export interface RubricScaleDef {
@@ -90,6 +83,13 @@ export interface RubricScaleDef {
   color: string;
 }
 
+export interface PeakBonusConfig {
+  threshold: number;
+  exponent: number;
+  factor: number;
+  maxBonus: number;
+}
+
 export interface RatingTemplate {
   version: string;
   name: string;
@@ -97,6 +97,7 @@ export interface RatingTemplate {
   updatedAt: string;
   passLine: number;
   lowCategoryThreshold: number;
+  peakBonusConfig?: PeakBonusConfig;
   rubricScale: RubricScaleDef[];
   tiers: ScoreTier[];
   categories: CategoryTemplate[];
@@ -110,11 +111,15 @@ export interface ExternalIds {
 }
 
 export interface ExternalScores {
-  vndbRating?: number; // 0-10 scale
+  vndbRating?: number; // 0-10 Bayesian rating
   vndbVotes?: number;
-  bangumiRating?: number;
+  bangumiRating?: number; // 0-10 mean rating
   bangumiVotes?: number;
-  erogamescapeMedian?: number; // 0-100 scale
+  bangumiRank?: number; // Bangumi weighted rank (#1, #2, ...)
+  erogamescapeMedian?: number; // 0-100 median (authoritative headline)
+  erogamescapeAverage2?: number; // 0-100 trimmed average
+  erogamescapeCount?: number; // valid sample count (count2)
+  erogamescapeStdev?: number; // dispersion (stdev)
 }
 
 export interface WorkMeta {
@@ -145,10 +150,8 @@ export interface RatingEntry {
   workId: string;
   templateVersion: string;
   completion: CompletionLevel;
-  /** itemId -> 0..10 (selected via S/A/B/C/D/F rubric or fine-tuned), or null for N/A */
   scores: Record<string, number | null>;
   notes: Record<string, string>;
-  /** Checked cap rule ids */
   caps: string[];
   overallComment: string;
   ratedAt: string;
@@ -192,18 +195,31 @@ export interface CategoryResult {
   }>;
 }
 
+export interface DimensionDeviation {
+  id: string;
+  code: string;
+  label: string;
+  score: number;
+  delta: number;
+}
+
 export interface ScoreCalculationResult {
   templateVersion: string;
   categories: CategoryResult[];
   activeWeightSum: number;
   scoredWeightSum: number;
+  baseScore: number | null;
+  peakBonus: number;
   rawScore: number | null;
   finalScore: number | null;
-  /** 0-100 equivalent score aligned with ErogameScape (批评空间) */
+  /** 0-100 equivalent score */
   score100: number | null;
   tier: ScoreTier | null;
   activeCaps: ActiveCapInfo[];
   appliedTotalCap: ActiveCapInfo | null;
+  categoryMean: number | null;
+  strengths: DimensionDeviation[];
+  weaknesses: DimensionDeviation[];
   totalActiveItems: number;
   totalScoredItems: number;
   isComplete: boolean;

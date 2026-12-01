@@ -1,8 +1,9 @@
-import templateV2Raw from '../data/template.v2.json';
+import templateV3Raw from '../data/template.v3.json';
 import type {
   ActiveCapInfo,
   CategoryResult,
   CategoryTemplate,
+  DimensionDeviation,
   FlagCondition,
   RatingTemplate,
   RubricGrade,
@@ -12,9 +13,8 @@ import type {
   WorkFlags,
 } from '../types/rating';
 
-export const ACTIVE_TEMPLATE: RatingTemplate = templateV2Raw as RatingTemplate;
-// Backward-friendly alias
-export const TEMPLATE_V2: RatingTemplate = ACTIVE_TEMPLATE;
+export const ACTIVE_TEMPLATE: RatingTemplate = templateV3Raw as RatingTemplate;
+export const TEMPLATE_V3: RatingTemplate = ACTIVE_TEMPLATE;
 
 export const DEFAULT_WORK_FLAGS: WorkFlags = {
   voice: true,
@@ -32,6 +32,10 @@ export function clampScore(value: number): number {
 
 export function roundToOneDecimal(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;
+}
+
+export function roundToTwoDecimals(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 export function evaluateFlagCondition(
@@ -82,9 +86,6 @@ export function getScoreTier(
   return tiers[tiers.length - 1] ?? null;
 }
 
-/**
- * Finds the closest rubric grade (S/A/B/C/D/F) for a numeric score.
- */
 export function matchRubricGrade(
   score: number | null,
   scale: RubricScaleDef[] = ACTIVE_TEMPLATE.rubricScale
@@ -106,7 +107,7 @@ export function scoreForRubricGrade(
   grade: RubricGrade,
   scale: RubricScaleDef[] = ACTIVE_TEMPLATE.rubricScale
 ): number {
-  return scale.find((s) => s.grade === grade)?.score ?? 6.8;
+  return scale.find((s) => s.grade === grade)?.score ?? ACTIVE_TEMPLATE.passLine;
 }
 
 export interface CalculateScoreInput {
@@ -119,15 +120,18 @@ export interface CalculateScoreInput {
 }
 
 /**
- * Pure scoring engine for GalScale v2.0.
+ * Pure scoring engine for GalScale v3.0.
  *
  * Rules:
- * 1. Apply item-level caps first (e.g. A2 <= 5.5, A4 <= 5.0, H3 <= 5.0).
+ * 1. Apply item-level caps first (e.g. A2 <= 4.2, A4 <= 4.0, H3 <= 4.2).
  * 2. Category score = average of active, scored (non-null) sub-items.
- * 3. Raw score = Σ(categoryScore * weight) / Σ(weight of active & scored categories).
- * 4. Apply total-score caps (checked rules + dynamic low-category cap: cat < lowCategoryThreshold => cat + offset).
- * 5. Final score = min(rawScore, all triggered total caps), rounded to 1 decimal place.
- * 6. Also outputs score100 = Math.round(finalScore * 10) for ErogameScape (批评空间) parity.
+ * 3. Base score = Σ(categoryScore * weight) / Σ(weight of active & scored categories).
+ * 4. Peak Bonus (Mechanism #2): dimensions scoring above threshold (7.5) earn a convex
+ *    weighted bonus (capped at maxBonus 0.8), so honest low scores on minor dimensions
+ *    never unfairly drag down a masterpiece.
+ * 5. Raw score = min(10, baseScore + peakBonus).
+ * 6. Apply total-score caps (checked rules + dynamic low-category cap: cat < 4.2 => cat + offset).
+ * 7. Extract category mean, relative strengths (delta >= +0.3), and weaknesses (delta <= -0.3).
  */
 export function calculateScore(input: CalculateScoreInput): ScoreCalculationResult {
   const template = input.template ?? ACTIVE_TEMPLATE;
@@ -269,8 +273,29 @@ export function calculateScore(input: CalculateScoreInput): ScoreCalculationResu
     };
   });
 
-  // 3. Raw score and total caps
-  const rawScore = scoredWeightSum > 0 ? weightedTotal / scoredWeightSum : null;
+  // 3. Base weighted score & Peak Bonus (convex standout reward)
+  const baseScore = scoredWeightSum > 0 ? weightedTotal / scoredWeightSum : null;
+  let peakBonus = 0;
+
+  if (baseScore !== null && template.peakBonusConfig && scoredWeightSum > 0) {
+    const { threshold, exponent, factor, maxBonus } = template.peakBonusConfig;
+    const span = Math.max(0.1, 10 - threshold);
+    let bonusSum = 0;
+
+    for (const cat of categories) {
+      if (!cat.applicable || cat.score === null || cat.weight <= 0) continue;
+      if (cat.score > threshold) {
+        const share = cat.weight / scoredWeightSum;
+        const normalizedPeak = Math.min(1, (cat.score - threshold) / span);
+        bonusSum += share * Math.pow(normalizedPeak, exponent) * factor;
+      }
+    }
+    peakBonus = roundToTwoDecimals(Math.min(maxBonus, bonusSum));
+  }
+
+  const rawScore = baseScore !== null ? Math.min(10, baseScore + peakBonus) : null;
+
+  // 4. Total caps
   let finalNumeric = rawScore;
   let appliedTotalCap: ActiveCapInfo | null = null;
 
@@ -291,17 +316,50 @@ export function calculateScore(input: CalculateScoreInput): ScoreCalculationResu
   const score100 = finalScore !== null ? Math.round(finalScore * 10) : null;
   const tier = getScoreTier(finalScore, template.tiers);
 
+  // 5. Strength & Weakness Profile (relative to category unweighted mean)
+  const scoredCats = categories.filter((c) => c.applicable && c.score !== null);
+  const categoryMean =
+    scoredCats.length >= 2
+      ? scoredCats.reduce((acc, c) => acc + c.score!, 0) / scoredCats.length
+      : null;
+
+  const deviations: DimensionDeviation[] =
+    categoryMean !== null
+      ? scoredCats.map((c) => ({
+          id: c.id,
+          code: c.code,
+          label: c.shortLabel,
+          score: roundToOneDecimal(c.score!),
+          delta: roundToOneDecimal(c.score! - categoryMean),
+        }))
+      : [];
+
+  const strengths = deviations
+    .filter((d) => d.delta >= 0.3)
+    .sort((a, b) => b.delta - a.delta)
+    .slice(0, 2);
+
+  const weaknesses = deviations
+    .filter((d) => d.delta <= -0.3)
+    .sort((a, b) => a.delta - b.delta)
+    .slice(0, 2);
+
   return {
     templateVersion: template.version,
     categories,
     activeWeightSum,
     scoredWeightSum,
+    baseScore,
+    peakBonus,
     rawScore,
     finalScore,
     score100,
     tier,
     activeCaps,
     appliedTotalCap,
+    categoryMean,
+    strengths,
+    weaknesses,
     totalActiveItems,
     totalScoredItems,
     isComplete: totalActiveItems > 0 && totalScoredItems === totalActiveItems,

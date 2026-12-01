@@ -73,6 +73,7 @@ function drawRadarOnCanvas(
     ctx.stroke();
   }
 
+  // Commercial baseline (5.8)
   const passR = (radius * ACTIVE_TEMPLATE.passLine) / 10;
   ctx.save();
   ctx.setLineDash([4, 3]);
@@ -204,14 +205,26 @@ export async function exportRatingCardPng(
   ctx.font = '400 13px "Hiragino Sans", "Microsoft YaHei", sans-serif';
   ctx.fillText(metaParts.join('  ·  '), sheetX + 34, sheetY + 108);
 
-  if (result.tier) {
+  // Auto-extracted strengths & weaknesses line inside header bottom
+  const profileParts: string[] = [];
+  if (result.strengths.length > 0) {
+    profileParts.push(
+      `${t.strengthsLabel}: ${result.strengths
+        .map((s) => `${getCategoryShort(s.id, locale)} ${s.score.toFixed(1)} (+${s.delta.toFixed(1)})`)
+        .join(' / ')}`
+    );
+  }
+  if (result.weaknesses.length > 0) {
+    profileParts.push(
+      `${t.weaknessesLabel}: ${result.weaknesses
+        .map((w) => `${getCategoryShort(w.id, locale)} ${w.score.toFixed(1)} (${w.delta.toFixed(1)})`)
+        .join(' / ')}`
+    );
+  }
+  if (profileParts.length > 0) {
     ctx.fillStyle = '#8fa0bd';
     ctx.font = '400 11.5px "Hiragino Sans", "Microsoft YaHei", sans-serif';
-    ctx.fillText(
-      `ES ${result.tier.benchmarks.erogamescape}  |  Bangumi ${result.tier.benchmarks.bangumi}  |  VNDB ${result.tier.benchmarks.vndb}`,
-      sheetX + 34,
-      sheetY + 132
-    );
+    ctx.fillText(profileParts.join('   |   '), sheetX + 34, sheetY + 132);
   }
 
   const score100Text = result.score100 !== null ? `${result.score100}` : '--';
@@ -219,15 +232,26 @@ export async function exportRatingCardPng(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 54px "DIN Alternate", "Bahnschrift", "Segoe UI", sans-serif';
-  ctx.fillText(score100Text, width - 54, sheetY + 86);
+  ctx.fillText(score100Text, width - 54, sheetY + 80);
 
   if (result.tier) {
     ctx.fillStyle = '#f3a6b6';
-    ctx.font = '700 14px "Hiragino Sans", "Microsoft YaHei", sans-serif';
+    ctx.font = '700 13.5px "Hiragino Sans", "Microsoft YaHei", sans-serif';
     ctx.fillText(
       `${score10Text} / 10  ·  ${result.tier.rank} ${getTierLabel(result.tier.rank, locale)}`,
       width - 54,
-      sheetY + 120
+      sheetY + 112
+    );
+  }
+  if (result.baseScore !== null) {
+    ctx.fillStyle = '#9aa8bf';
+    ctx.font = '400 11px "DIN Alternate", "Hiragino Sans", sans-serif';
+    ctx.fillText(
+      result.peakBonus > 0
+        ? `${t.baseAvgLabel} ${result.baseScore.toFixed(2)} + ${t.peakBonusLabel} ${result.peakBonus.toFixed(2)}`
+        : `${t.baseAvgLabel} ${result.baseScore.toFixed(2)}`,
+      width - 54,
+      sheetY + 133
     );
   }
   ctx.textAlign = 'left';
@@ -260,7 +284,7 @@ export async function exportRatingCardPng(
     if (score > 0) {
       ctx.fillStyle = cat.triggersLowCap
         ? '#c82348'
-        : score >= 8.5
+        : score >= 8.2
           ? '#e04868'
           : '#2f66b0';
       ctx.fillRect(barX, barY + 8, Math.max(6, (barW * score) / 10), 7);
@@ -308,7 +332,7 @@ export async function exportRatingCardPng(
   ctx.fillStyle = '#8490a6';
   ctx.font = '400 11.5px "DIN Alternate", "Hiragino Sans", sans-serif';
   ctx.fillText(
-    `GalScale v${result.templateVersion} · ${t.radarPassLine} 6.8 (68) · ${record.rating.updatedAt.slice(0, 10)}`,
+    `GalScale v${result.templateVersion} · ${t.radarPassLine} ${ACTIVE_TEMPLATE.passLine.toFixed(1)} · ${record.rating.updatedAt.slice(0, 10)}`,
     sheetX + 34,
     height - 42
   );

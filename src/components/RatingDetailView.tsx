@@ -61,6 +61,7 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
   const [customWeights, setCustomWeights] = useState<Record<string, number>>(standardWeights);
   const [copiedShare, setCopiedShare] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [radarMode, setRadarMode] = useState<'absolute' | 'deviation'>('absolute');
 
   const displayTitle = getWorkTitle(work, locale);
 
@@ -137,6 +138,12 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
         : t.pureNovel,
     work.flags.adult ? `${t.adultTag} (S×8)` : t.allAgesTag,
   ].filter(Boolean) as string[];
+
+  const hasExternalScores = Boolean(
+    work.externalScores?.erogamescapeMedian ||
+      work.externalScores?.bangumiRating ||
+      work.externalScores?.vndbRating
+  );
 
   return (
     <div className="space-y-4 pb-12">
@@ -288,9 +295,6 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                     className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#2f66b0] hover:text-[#2f66b0]"
                   >
                     VNDB {work.externalIds.vndbId}
-                    {work.externalScores?.vndbRating && (
-                      <strong>· {work.externalScores.vndbRating.toFixed(1)}</strong>
-                    )}
                     <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
@@ -302,9 +306,6 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                     className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#e04868] hover:text-[#e04868]"
                   >
                     Bangumi #{work.externalIds.bangumiId}
-                    {work.externalScores?.bangumiRating && (
-                      <strong>· {work.externalScores.bangumiRating.toFixed(1)}</strong>
-                    )}
                     <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
@@ -316,11 +317,6 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                     className="inline-flex items-center gap-1 rounded border border-[#dfe4ec] bg-[#f8f9fc] px-2 py-0.5 font-score text-[#1c2434] transition hover:border-[#192236]"
                   >
                     ES #{work.externalIds.erogamescapeId}
-                    {work.externalScores?.erogamescapeMedian && (
-                      <strong>
-                        · {t.medianPrefix} {work.externalScores.erogamescapeMedian}
-                      </strong>
-                    )}
                     <ExternalLink className="h-3 w-3 opacity-60" />
                   </a>
                 )}
@@ -343,6 +339,12 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                   {standardCalc.finalScore !== null ? standardCalc.finalScore.toFixed(1) : '--'}
                 </span>
               </div>
+              {standardCalc.baseScore !== null && (
+                <div className="mt-1 font-score text-[11px] text-white/65">
+                  {t.baseAvgLabel} {standardCalc.baseScore.toFixed(2)}
+                  {standardCalc.peakBonus > 0 && ` + ${t.peakBonusLabel} ${standardCalc.peakBonus.toFixed(2)}`}
+                </div>
+              )}
             </div>
             {standardCalc.tier && (
               <div className="text-right">
@@ -360,41 +362,42 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
           </div>
         </div>
 
-        {/* 3-Platform Benchmark Bar */}
-        {standardCalc.tier && (
-          <div className="grid gap-px border-t border-[#dfe4ec] bg-[#dfe4ec] text-xs sm:grid-cols-3">
-            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
-              <span className="text-[#8490a6]">{t.esSameTier}</span>
-              <span className="font-score font-semibold text-[#1c2434]">
-                {standardCalc.tier.benchmarks.erogamescape}
-                {work.externalScores?.erogamescapeMedian && (
-                  <span className="ml-1.5 text-[#e04868]">
-                    ({t.actualScorePrefix} {work.externalScores.erogamescapeMedian})
-                  </span>
-                )}
-              </span>
+        {/* Independent External Community Reference Strip */}
+        {hasExternalScores && (
+          <div className="border-t border-[#dfe4ec] bg-[#f8f9fc] px-5 py-2.5 text-xs">
+            <div className="mb-1.5 text-[10.5px] font-medium text-[#8490a6]">
+              {t.externalRefLabel}
             </div>
-            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
-              <span className="text-[#8490a6]">{t.bgmSameTier}</span>
-              <span className="font-score font-semibold text-[#1c2434]">
-                {standardCalc.tier.benchmarks.bangumi}
-                {work.externalScores?.bangumiRating && (
-                  <span className="ml-1.5 text-[#e04868]">
-                    ({t.actualScorePrefix} {work.externalScores.bangumiRating.toFixed(1)})
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="flex items-center justify-between bg-[#f8f9fc] px-4 py-2">
-              <span className="text-[#8490a6]">{t.vndbSameTier}</span>
-              <span className="font-score font-semibold text-[#1c2434]">
-                {standardCalc.tier.benchmarks.vndb}
-                {work.externalScores?.vndbRating && (
-                  <span className="ml-1.5 text-[#e04868]">
-                    ({t.actualScorePrefix} {work.externalScores.vndbRating.toFixed(1)})
-                  </span>
-                )}
-              </span>
+            <div className="flex flex-wrap gap-3">
+              {work.externalScores?.erogamescapeMedian && (
+                <span className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-2.5 py-1">
+                  <span className="text-[#536078]">{t.esMedianLabel}</span>
+                  <strong className="font-score text-[#1c2434]">
+                    {work.externalScores.erogamescapeMedian}
+                  </strong>
+                  {work.externalScores.erogamescapeCount && (
+                    <span className="font-score text-[10px] text-[#8490a6]">
+                      (n={work.externalScores.erogamescapeCount})
+                    </span>
+                  )}
+                </span>
+              )}
+              {work.externalScores?.bangumiRating && (
+                <span className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-2.5 py-1">
+                  <span className="text-[#536078]">{t.bgmScoreLabel}</span>
+                  <strong className="font-score text-[#1c2434]">
+                    {work.externalScores.bangumiRating.toFixed(1)}
+                  </strong>
+                </span>
+              )}
+              {work.externalScores?.vndbRating && (
+                <span className="inline-flex items-center gap-1.5 rounded border border-[#dfe4ec] bg-white px-2.5 py-1">
+                  <span className="text-[#536078]">{t.vndbRatingLabel}</span>
+                  <strong className="font-score text-[#1c2434]">
+                    {work.externalScores.vndbRating.toFixed(1)}
+                  </strong>
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -439,13 +442,72 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
 
       {/* 2-Column Breakdown */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left: Radar + Personal Weights */}
+        {/* Left: Dual-Mode Radar + Strengths/Weaknesses + Personal Weights */}
         <div className="space-y-4 lg:col-span-5">
           <section className="acg-panel p-4">
-            <h2 className="mb-2 text-xs font-bold tracking-wider text-[#536078] uppercase">
-              {t.radarHeading}
-            </h2>
-            <RadarChart axes={radarAxes} primaryLabel={displayTitle} />
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold tracking-wider text-[#536078] uppercase">
+                {t.radarHeading}
+              </h2>
+              <div className="inline-flex rounded border border-[#dfe4ec] bg-[#f8f9fc] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRadarMode('absolute')}
+                  className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                    radarMode === 'absolute'
+                      ? 'bg-[#192236] text-white'
+                      : 'text-[#536078] hover:text-[#1c2434]'
+                  }`}
+                >
+                  {t.radarAbsolute}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRadarMode('deviation')}
+                  className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                    radarMode === 'deviation'
+                      ? 'bg-[#e04868] text-white'
+                      : 'text-[#536078] hover:text-[#1c2434]'
+                  }`}
+                >
+                  {t.radarDeviation}
+                </button>
+              </div>
+            </div>
+
+            <RadarChart axes={radarAxes} primaryLabel={displayTitle} mode={radarMode} />
+
+            {/* Strengths & Weaknesses */}
+            {(standardCalc.strengths.length > 0 || standardCalc.weaknesses.length > 0) && (
+              <div className="mt-3 space-y-1.5 border-t border-[#edf0f5] pt-3 text-[11px]">
+                {standardCalc.strengths.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#c82348]">{t.strengthsLabel}:</span>
+                    {standardCalc.strengths.map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded border border-[#f2cbd4] bg-[#fdf0f3] px-1.5 py-0.5 font-score font-semibold text-[#c82348]"
+                      >
+                        {getCategoryShort(s.id, locale)} {s.score.toFixed(1)} (+{s.delta.toFixed(1)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {standardCalc.weaknesses.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#2f66b0]">{t.weaknessesLabel}:</span>
+                    {standardCalc.weaknesses.map((w) => (
+                      <span
+                        key={w.id}
+                        className="rounded border border-[#cbd9ee] bg-[#eef3fa] px-1.5 py-0.5 font-score font-semibold text-[#2f66b0]"
+                      >
+                        {getCategoryShort(w.id, locale)} {w.score.toFixed(1)} ({w.delta.toFixed(1)})
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="acg-panel p-4">
@@ -569,7 +631,7 @@ export const RatingDetailView: React.FC<RatingDetailViewProps> = ({
                       width: `${((cat.score ?? 0) / 10) * 100}%`,
                       backgroundColor: cat.triggersLowCap
                         ? '#c82348'
-                        : (cat.score ?? 0) >= 8.5
+                        : (cat.score ?? 0) >= 8.2
                           ? '#e04868'
                           : '#2f66b0',
                     }}

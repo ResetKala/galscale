@@ -17,6 +17,7 @@ interface CompareViewProps {
 
 export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId }) => {
   const { locale, t } = useI18n();
+  const [radarMode, setRadarMode] = useState<'absolute' | 'deviation'>('absolute');
 
   const ratedRecords = useMemo(
     () =>
@@ -145,6 +146,34 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Overlaid Radar */}
           <section className="acg-panel p-4 lg:col-span-5">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold text-[#536078]">{t.radarHeading}</span>
+              <div className="inline-flex rounded border border-[#dfe4ec] bg-[#f8f9fc] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRadarMode('absolute')}
+                  className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                    radarMode === 'absolute'
+                      ? 'bg-[#192236] text-white'
+                      : 'text-[#536078] hover:text-[#1c2434]'
+                  }`}
+                >
+                  {t.radarAbsolute}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRadarMode('deviation')}
+                  className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                    radarMode === 'deviation'
+                      ? 'bg-[#e04868] text-white'
+                      : 'text-[#536078] hover:text-[#1c2434]'
+                  }`}
+                >
+                  {t.radarDeviation}
+                </button>
+              </div>
+            </div>
+
             <div className="mb-4 grid grid-cols-2 gap-2.5">
               <div className="rounded border border-[#f2cbd4] bg-[#fdf0f3] p-2.5">
                 <div className="truncate text-[11px] font-bold text-[#e04868]">{leftTitle}</div>
@@ -176,7 +205,12 @@ export const CompareView: React.FC<CompareViewProps> = ({ records, initialLeftId
               </div>
             </div>
 
-            <RadarChart axes={radarAxes} primaryLabel={leftTitle} compareLabel={rightTitle} />
+            <RadarChart
+              axes={radarAxes}
+              primaryLabel={leftTitle}
+              compareLabel={rightTitle}
+              mode={radarMode}
+            />
           </section>
 
           {/* Category Delta Table */}

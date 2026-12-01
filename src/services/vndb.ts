@@ -26,6 +26,7 @@ export interface SearchCandidate {
     vndbVotes?: number;
     bangumiRating?: number;
     bangumiVotes?: number;
+    bangumiRank?: number;
     erogamescapeMedian?: number;
   };
   suggestedFlags?: WorkFlags;
@@ -130,7 +131,11 @@ function pickPreferredTitles(item: VndbVnItem): {
 function extractEgsIdFromExtlinks(extlinks?: VndbExtLink[]): number | undefined {
   if (!extlinks) return undefined;
   for (const link of extlinks) {
-    if (link.name === 'erogamescape' || link.url?.includes('erogamescape')) {
+    if (
+      link.name === 'egs' ||
+      link.name === 'erogamescape' ||
+      link.url?.includes('erogamescape')
+    ) {
       const idMatch = link.id?.match(/\d+/) || link.url?.match(/game=(\d+)/);
       if (idMatch) return Number(idMatch[1] ?? idMatch[0]);
     }

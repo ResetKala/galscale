@@ -5,6 +5,7 @@ import {
   Check,
   Database,
   ExternalLink,
+  KeyRound,
   Loader2,
   PenLine,
   Search,
@@ -12,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_WORK_FLAGS } from '../engine/scoring';
-import { searchBangumi } from '../services/bangumi';
+import {
+  BGM_TOKEN_HELP_URL,
+  getBangumiToken,
+  searchBangumi,
+  setBangumiToken,
+} from '../services/bangumi';
 import {
   buildErogameScapeSearchUrl,
   buildErogameScapeUrl,
@@ -43,6 +49,9 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [results, setResults] = useState<SearchCandidate[]>([]);
+  const [bgmTokenInput, setBgmTokenInput] = useState(() => getBangumiToken());
+  const [bgmTokenSaved, setBgmTokenSaved] = useState(() => getBangumiToken().length > 0);
+  const [showBgmTokenBox, setShowBgmTokenBox] = useState(false);
 
   const [title, setTitle] = useState(initialWork?.title ?? '');
   const [originalTitle, setOriginalTitle] = useState(initialWork?.originalTitle ?? '');
@@ -289,6 +298,94 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                   检索
                 </button>
               </form>
+
+              {/* Optional Bangumi Personal Access Token panel (unlocks R18 subjects) */}
+              {sourceTab === 'bangumi' && (
+                <div className="rounded border border-[#dfe4ec] bg-white px-3 py-2 text-[11px] text-[#536078]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <KeyRound className="h-3.5 w-3.5 text-[#2f66b0]" />
+                      <span className="font-semibold text-[#1c2434]">
+                        Bangumi R18 鉴权状态：
+                      </span>
+                      {bgmTokenSaved ? (
+                        <span className="rounded bg-[#edf7f2] px-1.5 py-0.5 font-semibold text-[#1f7a53]">
+                          已配置 Token（可检索 R18 条目）
+                        </span>
+                      ) : (
+                        <span className="rounded bg-[#f8f9fc] px-1.5 py-0.5 text-[#8490a6]">
+                          匿名模式（API 默认仅返回全年龄条目）
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowBgmTokenBox((prev) => !prev)}
+                      className="font-semibold text-[#2f66b0] hover:underline"
+                    >
+                      {showBgmTokenBox ? '收起设置' : bgmTokenSaved ? '修改 / 清除 Token' : '配置个人 Token 解锁 R18'}
+                    </button>
+                  </div>
+
+                  {showBgmTokenBox && (
+                    <div className="mt-2.5 space-y-2 border-t border-[#edf0f5] pt-2.5">
+                      <p className="leading-relaxed text-[#536078]">
+                        Bangumi 匿名 API 默认屏蔽 R18（NSFW）条目（直连返回 404）。如需检索 R18 作品，请先在 Bangumi 账号设置中允许显示敏感内容，再前往{' '}
+                        <a
+                          href={BGM_TOKEN_HELP_URL}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-semibold text-[#2f66b0] underline"
+                        >
+                          生成 Personal Access Token
+                          <ExternalLink className="h-3 w-3" />
+                        </a>{' '}
+                        粘贴到此处。Token 仅保存在本机浏览器 <code className="font-score">localStorage</code>，不会上传至第三方服务器。
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="password"
+                          value={bgmTokenInput}
+                          onChange={(e) => setBgmTokenInput(e.target.value)}
+                          placeholder="粘贴 Bangumi Personal Access Token..."
+                          className="min-w-[200px] flex-1 rounded border border-[#c8d1df] px-2.5 py-1.5 font-score text-xs text-[#1c2434] outline-none focus:border-[#192236]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBangumiToken(bgmTokenInput);
+                            const saved = bgmTokenInput.trim().length > 0;
+                            setBgmTokenSaved(saved);
+                            setShowBgmTokenBox(false);
+                            setNotice(
+                              saved
+                                ? '已保存 Bangumi Access Token，现在可检索含 R18 在内的完整条目。'
+                                : '已清除 Bangumi Access Token，已切回匿名全年龄模式。'
+                            );
+                          }}
+                          className="rounded bg-[#192236] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#e04868]"
+                        >
+                          保存 Token
+                        </button>
+                        {bgmTokenSaved && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBgmTokenInput('');
+                              setBangumiToken('');
+                              setBgmTokenSaved(false);
+                              setNotice('已清除本地 Bangumi Token。');
+                            }}
+                            className="rounded border border-[#dfe4ec] px-2.5 py-1.5 text-xs font-medium text-[#536078] hover:border-[#c82348] hover:text-[#c82348]"
+                          >
+                            清除
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {error && (
                 <div className="flex items-start gap-2 rounded border border-[#f2cbd4] bg-[#fdf0f3] px-3 py-2 text-xs text-[#c82348]">

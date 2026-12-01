@@ -64,6 +64,7 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
   const [expandedRubrics, setExpandedRubrics] = useState<Record<string, boolean>>({});
   const [expandAllRubrics, setExpandAllRubrics] = useState(false);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
+  const [radarMode, setRadarMode] = useState<'absolute' | 'deviation'>('absolute');
 
   const displayTitle = getWorkTitle(work, locale);
 
@@ -227,7 +228,6 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
       <div className="grid items-start gap-5 lg:grid-cols-12">
         {/* Left: Compact Rubric Console */}
         <div className="space-y-4 lg:col-span-8">
-          {/* Quick Scale Legend */}
           <div className="acg-panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[11px]">
             <span className="font-semibold text-[#536078]">{t.hoverPrompt}</span>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -331,7 +331,6 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
 
                       return (
                         <div key={item.id} className="px-4 py-3">
-                          {/* Row Top */}
                           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -343,14 +342,13 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
                                 </h3>
                                 {cappedBy && (
                                   <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                                    {effectiveScore?.toFixed(1)}
+                                    ≤ {effectiveScore?.toFixed(1)}
                                   </span>
                                 )}
                               </div>
                               <p className="mt-0.5 text-[11px] text-[#536078]">{item.description}</p>
                             </div>
 
-                            {/* Segmented Selector + Fine-tune */}
                             <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                               <div className="inline-flex overflow-hidden rounded border border-[#c8d1df] bg-[#f8f9fc]">
                                 {ACTIVE_TEMPLATE.rubricScale.map((scaleDef) => {
@@ -666,7 +664,21 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
                 )}
               </div>
 
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+              {/* Base Avg + Peak Bonus breakdown */}
+              {calc.baseScore !== null && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 font-score text-[11px] text-white/70">
+                  <span>
+                    {t.baseAvgLabel} {calc.baseScore.toFixed(2)}
+                  </span>
+                  {calc.peakBonus > 0 && (
+                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[#f3a6b6]">
+                      + {t.peakBonusLabel} {calc.peakBonus.toFixed(2)}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                 <div
                   className="h-full bg-[#e04868] transition-all"
                   style={{
@@ -691,35 +703,72 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
               </div>
             )}
 
-            {/* Live Radar */}
+            {/* Radar Mode Switch + Live Radar */}
             <div className="border-b border-[#edf0f5] px-3 py-3">
-              <RadarChart axes={radarAxes} primaryLabel={displayTitle} compact />
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold text-[#536078]">{t.radarHeading}</span>
+                <div className="inline-flex rounded border border-[#dfe4ec] bg-[#f8f9fc] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setRadarMode('absolute')}
+                    className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                      radarMode === 'absolute'
+                        ? 'bg-[#192236] text-white'
+                        : 'text-[#536078] hover:text-[#1c2434]'
+                    }`}
+                  >
+                    {t.radarAbsolute}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRadarMode('deviation')}
+                    className={`rounded-[3px] px-2 py-0.5 text-[10.5px] font-medium transition ${
+                      radarMode === 'deviation'
+                        ? 'bg-[#e04868] text-white'
+                        : 'text-[#536078] hover:text-[#1c2434]'
+                    }`}
+                  >
+                    {t.radarDeviation}
+                  </button>
+                </div>
+              </div>
+              <RadarChart
+                axes={radarAxes}
+                primaryLabel={displayTitle}
+                mode={radarMode}
+                compact
+              />
             </div>
 
-            {/* 3-Platform Benchmark */}
-            {calc.tier && (
-              <div className="border-b border-[#edf0f5] bg-[#f8f9fc] px-4 py-2.5 text-[11px]">
-                <div className="mb-1.5 font-semibold text-[#536078]">{t.benchmarkTitle}</div>
-                <div className="space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-[#8490a6]">批评空间 (ES)</span>
-                    <span className="font-score font-semibold text-[#1c2434]">
-                      {calc.tier.benchmarks.erogamescape}
-                    </span>
+            {/* Strengths & Weaknesses Auto Profile */}
+            {(calc.strengths.length > 0 || calc.weaknesses.length > 0) && (
+              <div className="space-y-1.5 border-b border-[#edf0f5] bg-[#f8f9fc] px-4 py-2.5 text-[11px]">
+                {calc.strengths.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#c82348]">{t.strengthsLabel}:</span>
+                    {calc.strengths.map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded border border-[#f2cbd4] bg-[#fdf0f3] px-1.5 py-0.5 font-score font-semibold text-[#c82348]"
+                      >
+                        {getCategoryShort(s.id, locale)} +{s.delta.toFixed(1)}
+                      </span>
+                    ))}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#8490a6]">Bangumi</span>
-                    <span className="font-score font-semibold text-[#1c2434]">
-                      {calc.tier.benchmarks.bangumi}
-                    </span>
+                )}
+                {calc.weaknesses.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#2f66b0]">{t.weaknessesLabel}:</span>
+                    {calc.weaknesses.map((w) => (
+                      <span
+                        key={w.id}
+                        className="rounded border border-[#cbd9ee] bg-[#eef3fa] px-1.5 py-0.5 font-score font-semibold text-[#2f66b0]"
+                      >
+                        {getCategoryShort(w.id, locale)} {w.delta.toFixed(1)}
+                      </span>
+                    ))}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#8490a6]">VNDB</span>
-                    <span className="font-score font-semibold text-[#1c2434]">
-                      {calc.tier.benchmarks.vndb}
-                    </span>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -750,7 +799,7 @@ export const RatingWorkbench: React.FC<RatingWorkbenchProps> = ({
                         width: `${((cat.score ?? 0) / 10) * 100}%`,
                         backgroundColor: cat.triggersLowCap
                           ? '#c82348'
-                          : (cat.score ?? 0) >= 8.5
+                          : (cat.score ?? 0) >= 8.2
                             ? '#e04868'
                             : '#2f66b0',
                       }}

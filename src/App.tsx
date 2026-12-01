@@ -23,6 +23,7 @@ import {
   type Locale,
   useI18n,
 } from './i18n';
+import { fetchBangumiBatchByIds, hasBangumiToken } from './services/bangumi';
 import { decodeShareFromHash } from './services/shareCodec';
 import {
   exportRecordsToJson,
@@ -82,50 +83,87 @@ export const App: React.FC = () => {
     saveRecords(records);
   }, [records]);
 
-  // Hydrate missing covers & live VNDB metadata once on startup
+  // Hydrate missing covers & live VNDB / Bangumi metadata once on startup
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
 
-    const missingIds = records
-      .filter((r) => r.work.externalIds.vndbId && !r.work.coverUrl)
+    const vndbIds = records
+      .filter((r) => r.work.externalIds.vndbId && (!r.work.coverUrl || !r.work.externalScores?.vndbVotes))
       .map((r) => r.work.externalIds.vndbId!)
-      .slice(0, 20);
+      .slice(0, 25);
 
-    if (missingIds.length === 0) return;
+    if (vndbIds.length > 0) {
+      fetchVndbBatchByIds(vndbIds)
+        .then((hydratedMap) => {
+          if (Object.keys(hydratedMap).length === 0) return;
+          setRecords((prev) =>
+            prev.map((rec) => {
+              const vId = rec.work.externalIds.vndbId;
+              if (!vId) return rec;
+              const info = hydratedMap[vId];
+              if (!info) return rec;
+              return {
+                ...rec,
+                work: {
+                  ...rec.work,
+                  coverUrl: rec.work.coverUrl || info.coverUrl,
+                  externalIds: {
+                    ...rec.work.externalIds,
+                    erogamescapeId:
+                      rec.work.externalIds.erogamescapeId ?? info.erogamescapeId,
+                  },
+                  externalScores: {
+                    ...rec.work.externalScores,
+                    vndbRating: info.vndbRating ?? rec.work.externalScores?.vndbRating,
+                    vndbVotes: info.vndbVotes ?? rec.work.externalScores?.vndbVotes,
+                  },
+                },
+              };
+            })
+          );
+        })
+        .catch(() => {
+          // Offline or network blocked: keep local fallback cover gracefully
+        });
+    }
 
-    fetchVndbBatchByIds(missingIds)
-      .then((hydratedMap) => {
-        if (Object.keys(hydratedMap).length === 0) return;
-        setRecords((prev) =>
-          prev.map((rec) => {
-            const vId = rec.work.externalIds.vndbId;
-            if (!vId) return rec;
-            const info = hydratedMap[vId];
-            if (!info) return rec;
-            return {
-              ...rec,
-              work: {
-                ...rec.work,
-                coverUrl: rec.work.coverUrl || info.coverUrl,
-                externalIds: {
-                  ...rec.work.externalIds,
-                  erogamescapeId:
-                    rec.work.externalIds.erogamescapeId ?? info.erogamescapeId,
-                },
-                externalScores: {
-                  ...rec.work.externalScores,
-                  vndbRating: info.vndbRating ?? rec.work.externalScores?.vndbRating,
-                  vndbVotes: info.vndbVotes ?? rec.work.externalScores?.vndbVotes,
-                },
-              },
-            };
+    if (hasBangumiToken()) {
+      const bgmIds = records
+        .filter((r) => r.work.externalIds.bangumiId && !r.work.externalScores?.bangumiRating)
+        .map((r) => r.work.externalIds.bangumiId!)
+        .slice(0, 25);
+
+      if (bgmIds.length > 0) {
+        fetchBangumiBatchByIds(bgmIds)
+          .then((bgmMap) => {
+            if (Object.keys(bgmMap).length === 0) return;
+            setRecords((prev) =>
+              prev.map((rec) => {
+                const bId = rec.work.externalIds.bangumiId;
+                if (!bId) return rec;
+                const info = bgmMap[bId];
+                if (!info) return rec;
+                return {
+                  ...rec,
+                  work: {
+                    ...rec.work,
+                    externalScores: {
+                      ...rec.work.externalScores,
+                      bangumiRating: info.bangumiRating ?? rec.work.externalScores?.bangumiRating,
+                      bangumiVotes: info.bangumiVotes ?? rec.work.externalScores?.bangumiVotes,
+                      bangumiRank: info.bangumiRank ?? rec.work.externalScores?.bangumiRank,
+                    },
+                  },
+                };
+              })
+            );
           })
-        );
-      })
-      .catch(() => {
-        // Offline or network blocked: keep local fallback cover gracefully
-      });
+          .catch(() => {
+            // ignore network errors
+          });
+      }
+    }
   }, [records]);
 
   useEffect(() => {
