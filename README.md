@@ -16,7 +16,7 @@
   - 内置 `scripts/sync-presets.mjs`，可随时从三站源站重新核验最新数据。
 - **多源检索 + Bangumi R18 Token 鉴权**：
   - 浏览器直连 **VNDB API v2** 与 **Bangumi API v0**；因 Bangumi 匿名 API 默认隐藏 R18（NSFW）条目（返回 404），内置可选的 **Bangumi Personal Access Token** 配置（仅存于本机 `localStorage`），填入后可完整检索全年龄与 R18 条目。
-  - 支持 **批评空间（ErogameScape）** 链接解析、原页外链直达及可选 Cloudflare Pages 边缘代理 `functions/api/egs.ts`。
+  - 支持 **批评空间（ErogameScape）** 链接/ID 解析、原页外链直达、可选自定义跨域代理接口（例如将 GitHub Pages 指向你部署在 Cloudflare Pages/Worker 上的 `/api/egs`）以及 Cloudflare Pages 内置边缘代理 `functions/api/egs.ts`。
 - **简中 / 日语 / 英文三语切换、本地存储、双作对比、2x PNG 评测卡与离线 URL 分享**。
 
 ## 本地开发
@@ -24,6 +24,12 @@
 ```bash
 npm install
 npm run dev
+```
+
+若本机需要通过本地 HTTP 代理访问批评空间进行 `npm run dev` 实时调试（Node 24+）：
+
+```bash
+NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 npm run dev
 ```
 
 运行评分引擎单元测试与生产构建：

@@ -5,6 +5,7 @@ import {
   Check,
   Database,
   ExternalLink,
+  Globe,
   KeyRound,
   Loader2,
   PenLine,
@@ -22,7 +23,11 @@ import {
 import {
   buildErogameScapeSearchUrl,
   buildErogameScapeUrl,
+  getEgsProxyUrl,
+  normalizeEgsProxyEndpoint,
   searchErogameScape,
+  setEgsProxyUrl,
+  testEgsProxyUrl,
 } from '../services/erogamescape';
 import { searchVndb, type SearchCandidate } from '../services/vndb';
 import type { DataSourceType, WorkFlags, WorkMeta } from '../types/rating';
@@ -52,6 +57,12 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
   const [bgmTokenInput, setBgmTokenInput] = useState(() => getBangumiToken());
   const [bgmTokenSaved, setBgmTokenSaved] = useState(() => getBangumiToken().length > 0);
   const [showBgmTokenBox, setShowBgmTokenBox] = useState(false);
+  const [egsProxyInput, setEgsProxyInput] = useState(() => getEgsProxyUrl());
+  const [egsProxySaved, setEgsProxySaved] = useState(
+    () => normalizeEgsProxyEndpoint(getEgsProxyUrl()).length > 0
+  );
+  const [showEgsProxyBox, setShowEgsProxyBox] = useState(false);
+  const [testingEgsProxy, setTestingEgsProxy] = useState(false);
 
   const [title, setTitle] = useState(initialWork?.title ?? '');
   const [originalTitle, setOriginalTitle] = useState(initialWork?.originalTitle ?? '');
@@ -387,6 +398,119 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                 </div>
               )}
 
+              {/* Optional Custom ErogameScape CORS Proxy settings panel */}
+              {sourceTab === 'erogamescape' && (
+                <div className="rounded border border-[#dfe4ec] bg-white px-3 py-2 text-[11px] text-[#536078]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Globe className="h-3.5 w-3.5 text-[#2f66b0]" />
+                      <span className="font-semibold text-[#1c2434]">批评空间代理接口：</span>
+                      {egsProxySaved ? (
+                        <span className="rounded bg-[#edf7f2] px-1.5 py-0.5 font-semibold text-[#1f7a53]">
+                          已配置自定义接口
+                        </span>
+                      ) : (
+                        <span className="rounded bg-[#f8f9fc] px-1.5 py-0.5 text-[#8490a6]">
+                          默认同源 /api/egs（Cloudflare Pages / 本地开发自动启用）
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowEgsProxyBox((prev) => !prev)}
+                      className="font-semibold text-[#2f66b0] hover:underline"
+                    >
+                      {showEgsProxyBox
+                        ? '收起设置'
+                        : egsProxySaved
+                          ? '修改 / 测试代理'
+                          : '配置自定义代理地址'}
+                    </button>
+                  </div>
+
+                  {showEgsProxyBox && (
+                    <div className="mt-2.5 space-y-2 border-t border-[#edf0f5] pt-2.5">
+                      <p className="leading-relaxed text-[#536078]">
+                        留空完全不影响原有默认行为。若部署在 GitHub Pages，可填入你自建并支持 CORS 的{' '}
+                        <code className="font-score">/api/egs</code> 地址（如{' '}
+                        <code className="font-score">https://你的站点.pages.dev/api/egs</code>）。
+                        注意：本地 Clash/V2Ray 端口（如{' '}
+                        <code className="font-score">127.0.0.1:7897</code>
+                        ）不能直接作为浏览器 fetch 接口地址；地址仅保存在本机{' '}
+                        <code className="font-score">localStorage</code>。
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="url"
+                          value={egsProxyInput}
+                          onChange={(e) => setEgsProxyInput(e.target.value)}
+                          placeholder="https://your-site.pages.dev/api/egs"
+                          className="min-w-[200px] flex-1 rounded border border-[#c8d1df] px-2.5 py-1.5 font-score text-xs text-[#1c2434] outline-none focus:border-[#192236]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const normalized = normalizeEgsProxyEndpoint(egsProxyInput);
+                            if (egsProxyInput.trim() && !normalized) {
+                              setError('代理地址须以 http://、https:// 或 / 开头。');
+                              return;
+                            }
+                            setError(null);
+                            setEgsProxyUrl(normalized);
+                            setEgsProxyInput(normalized);
+                            setEgsProxySaved(normalized.length > 0);
+                            setShowEgsProxyBox(false);
+                            setNotice(
+                              normalized
+                                ? `已保存批评空间代理地址：${normalized}`
+                                : '已清除自定义代理地址，恢复默认 /api/egs。'
+                            );
+                          }}
+                          className="rounded bg-[#192236] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#e04868]"
+                        >
+                          保存
+                        </button>
+                        <button
+                          type="button"
+                          disabled={testingEgsProxy || !egsProxyInput.trim()}
+                          onClick={async () => {
+                            setTestingEgsProxy(true);
+                            setError(null);
+                            setNotice(null);
+                            const check = await testEgsProxyUrl(egsProxyInput);
+                            setTestingEgsProxy(false);
+                            if (check.ok) {
+                              setNotice(check.message);
+                            } else {
+                              setError(check.message);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#c8d1df] bg-[#f8f9fc] px-3 py-1.5 text-xs font-semibold text-[#1c2434] transition hover:border-[#192236] disabled:opacity-50"
+                        >
+                          {testingEgsProxy && <Loader2 className="h-3 w-3 animate-spin" />}
+                          测试连通
+                        </button>
+                        {egsProxySaved && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEgsProxyInput('');
+                              setEgsProxyUrl('');
+                              setEgsProxySaved(false);
+                              setError(null);
+                              setNotice('已清除自定义代理地址，恢复默认设置。');
+                            }}
+                            className="rounded border border-[#dfe4ec] px-2.5 py-1.5 text-xs font-medium text-[#536078] hover:border-[#c82348] hover:text-[#c82348]"
+                          >
+                            清除
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {error && (
                 <div className="flex items-start gap-2 rounded border border-[#f2cbd4] bg-[#fdf0f3] px-3 py-2 text-xs text-[#c82348]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -448,6 +572,14 @@ export const WorkSetupModal: React.FC<WorkSetupModalProps> = ({
                           {item.externalIds.erogamescapeId && (
                             <span className="rounded border border-[#dfe4ec] bg-[#f8f9fc] px-1.5 py-0.5 font-score text-[10px] text-[#536078]">
                               ES #{item.externalIds.erogamescapeId}
+                            </span>
+                          )}
+                          {item.externalScores?.erogamescapeMedian && (
+                            <span className="rounded bg-[#edf7f2] px-1.5 py-0.5 font-score text-[10px] font-bold text-[#1f7a53]">
+                              ES 中央值 {item.externalScores.erogamescapeMedian}
+                              {item.externalScores.erogamescapeCount
+                                ? ` (${item.externalScores.erogamescapeCount}票)`
+                                : ''}
                             </span>
                           )}
                         </div>

@@ -12,37 +12,89 @@ interface CfContext {
   request: Request;
 }
 
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept',
+};
+
+const EGS_ENDPOINTS = [
+  'https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php',
+  'https://erogamescape.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php',
+];
+
+function extractNumericId(idParam: string | null, q: string): number | null {
+  if (idParam && /^\d+$/.test(idParam.trim())) {
+    const n = Number(idParam.trim());
+    return n > 0 ? n : null;
+  }
+  const urlMatch = q.match(/game=(\d+)/i);
+  if (urlMatch) return Number(urlMatch[1]);
+  const prefixMatch = q.match(/^(?:egs|erogamescape)[:#/\s]+(\d+)$/i);
+  if (prefixMatch) return Number(prefixMatch[1]);
+  if (/^\d{1,7}$/.test(q)) {
+    const n = Number(q);
+    return n > 0 ? n : null;
+  }
+  return null;
+}
+
+export const onRequestOptions = async (): Promise<Response> => {
+  return new Response(null, {
+    status: 204,
+    headers: CORS_HEADERS,
+  });
+};
+
 export const onRequestGet = async (context: CfContext): Promise<Response> => {
   const url = new URL(context.request.url);
   const q = (url.searchParams.get('q') ?? '').trim();
+  const idParam = url.searchParams.get('id');
+  const targetId = extractNumericId(idParam, q);
 
-  if (!q) {
+  if (!q && targetId === null) {
     return new Response(JSON.stringify({ results: [] }), {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': 'application/json',
+      },
     });
   }
 
-  const safeQuery = q.replace(/'/g, "''").slice(0, 60);
-  const sql = `SELECT g.id, g.gamename, b.brandname, g.sellday, g.median, g.average2, g.stdev, g.count2 FROM gamelist g LEFT JOIN brandlist b ON g.brandname = b.id WHERE g.gamename ILIKE '%${safeQuery}%' ORDER BY g.count2 DESC NULLS LAST LIMIT 10`;
+  const sql =
+    targetId !== null
+      ? `SELECT g.id, g.gamename, b.brandname, g.sellday, g.median, g.average2, g.stdev, g.count2 FROM gamelist g LEFT JOIN brandlist b ON g.brandname = b.id WHERE g.id = ${targetId} LIMIT 1`
+      : `SELECT g.id, g.gamename, b.brandname, g.sellday, g.median, g.average2, g.stdev, g.count2 FROM gamelist g LEFT JOIN brandlist b ON g.brandname = b.id WHERE g.gamename ILIKE '%${q.replace(/'/g, "''").slice(0, 60)}%' ORDER BY g.count2 DESC NULLS LAST LIMIT 10`;
 
-  const body = new URLSearchParams({ sql });
-  const upstream = await fetch(
-    'https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/sql_for_erogamer_form.php',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
+  const body = new URLSearchParams({ sql }).toString();
+
+  let html: string | null = null;
+  for (const endpoint of EGS_ENDPOINTS) {
+    try {
+      const upstream = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      if (upstream.ok) {
+        html = await upstream.text();
+        break;
+      }
+    } catch {
+      // Try next mirror host
     }
-  );
+  }
 
-  if (!upstream.ok) {
+  if (html === null) {
     return new Response(JSON.stringify({ results: [], error: 'Upstream unavailable' }), {
       status: 502,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': 'application/json',
+      },
     });
   }
 
-  const html = await upstream.text();
   const rows = [
     ...html.matchAll(
       /<tr>\s*<td>(\d+)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<td>(.*?)<\/td>\s*<\/tr>/gi
@@ -83,6 +135,7 @@ export const onRequestGet = async (context: CfContext): Promise<Response> => {
 
   return new Response(JSON.stringify({ results }), {
     headers: {
+      ...CORS_HEADERS,
       'Content-Type': 'application/json',
       'Cache-Control': 'public, max-age=300',
     },

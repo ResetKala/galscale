@@ -28,6 +28,9 @@ export interface SearchCandidate {
     bangumiVotes?: number;
     bangumiRank?: number;
     erogamescapeMedian?: number;
+    erogamescapeAverage2?: number;
+    erogamescapeCount?: number;
+    erogamescapeStdev?: number;
   };
   suggestedFlags?: WorkFlags;
   flagHints?: Partial<Record<keyof WorkFlags, string>>;
